@@ -59,6 +59,13 @@ const norm = (s, cs) => {
   return v;
 };
 
+// typed answers: curly quotes from phone keyboards and final punctuation ("shocking." / "Where is he from?") do not count;
+// a punctuation-only answer is kept as is
+const normTyped = (s, cs) => {
+  const v = norm(String(s ?? '').replace(/[‘’ʼ′´`]/g, "'").replace(/[“”„]/g, '"'), cs);
+  return v.replace(/[\s.!?,;:…]+$/, '') || v;
+};
+
 const result = (hit, total, wrong = 0) => {
   if (total <= 0) return { status: 'ungraded', fraction: 0 };
   if (hit === total && wrong === 0) return { status: 'correct', fraction: 1 };
@@ -112,7 +119,7 @@ export function grade(q, answer) {
       return setScore(q.answer, Array.isArray(answer) ? answer : [answer]);
     case 'fill': {
       const cs = !!q.extra?.caseSensitive;
-      const ok = (q.answer?.accepted || []).map((a) => norm(a, cs)).includes(norm(answer, cs));
+      const ok = (q.answer?.accepted || []).map((a) => normTyped(a, cs)).includes(normTyped(answer, cs));
       return { status: ok ? 'correct' : 'incorrect', fraction: ok ? 1 : 0 };
     }
     case 'math': {
@@ -173,7 +180,7 @@ export function grade(q, answer) {
       const cs = !!q.extra?.caseSensitive;
       const blanks = (q.extra?.table?.rows || []).flat().filter((c) => c && c.t === 'blank');
       let hit = 0;
-      blanks.forEach((c) => { if ((c.accepted || []).map((a) => norm(a, cs)).includes(norm(answer[c.id], cs)) && norm(answer[c.id])) hit++; });
+      blanks.forEach((c) => { if ((c.accepted || []).map((a) => normTyped(a, cs)).includes(normTyped(answer[c.id], cs)) && norm(answer[c.id])) hit++; });
       return result(hit, blanks.length);
     }
     case 'graphing': {
