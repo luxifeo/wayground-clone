@@ -14,6 +14,7 @@ import { QuestionBody } from '../../components/QuestionCard.jsx';
 import { openPreview } from './QuizEditor.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { fmtDate, subjectLabel, gradeLabel, languageLabel } from '../../i18n/index.js';
+import FlashcardsDetail from '../../components/flashcards/FlashcardsDetail.jsx';
 
 export function HostChoiceModal({ open, onClose, quizId }) {
   const nav = useNavigate();
@@ -56,6 +57,7 @@ export default function QuizDetail() {
   }, [id, toast]);
 
   if (!quiz) return <AdminLayout compact><div className="grid h-full place-items-center"><Spinner className="h-8 w-8 text-slate-400" /></div></AdminLayout>;
+  if (quiz.kind === 'flashcards') return <FlashcardsDetail quiz={quiz} setQuiz={setQuiz} isOwner={isOwner} sessions={sessions} />;
   const qs = quiz.questions;
   const pts = qs.filter((q) => !UNGRADED.includes(q.type)).reduce((a, q) => a + q.points, 0);
 

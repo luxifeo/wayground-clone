@@ -34,6 +34,9 @@ async function ownQuestion(req, res) {
   return q;
 }
 
+export const KINDS = ['quiz', 'flashcards'];
+export const untitled = (kind) => (kind === 'flashcards' ? 'Untitled Flashcards' : 'Untitled Quiz');
+
 const touch = (quizId) => query('UPDATE quizzes SET updated_at=now() WHERE id=$1', [quizId]);
 
 /** Folder id sent by the client: null for the library root, false when it is not one of the user's folders. */
@@ -188,10 +191,11 @@ quizRouter.post('/library/move', requireAuth, async (req, res) => {
 quizRouter.post('/quizzes', requireAuth, async (req, res) => {
   const b = req.body || {};
   const folderId = (await folderTarget(req.user.id, b.folder_id)) || null;
+  const kind = KINDS.includes(b.kind) ? b.kind : 'quiz';
   const quiz = await tx(async (c) => {
     const r = await c.query(
-      `INSERT INTO quizzes(owner_id,title,subject,grade,language,source,folder_id) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [req.user.id, b.title || 'Untitled Quiz', b.subject || null, b.grade || null, b.language || 'English', b.source || 'scratch', folderId],
+      `INSERT INTO quizzes(owner_id,title,subject,grade,language,source,folder_id,kind) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      [req.user.id, b.title || untitled(kind), b.subject || null, b.grade || null, b.language || 'English', b.source || 'scratch', folderId, kind],
     );
     const qz = r.rows[0];
     if (Array.isArray(b.questions) && b.questions.length) await insertQuestions(c, qz.id, b.questions, 0);
@@ -230,11 +234,12 @@ quizRouter.post('/quizzes/:id/publish', requireAuth, async (req, res) => {
   const quiz = await ownQuiz(req, res); if (!quiz) return;
   const full = await loadQuiz(quiz.id);
   const problems = [];
-  if (!full.questions.length) problems.push('Add at least one question');
-  if (!full.title || full.title === 'Untitled Quiz') problems.push('Give your quiz a name');
+  const cards = full.kind === 'flashcards';
+  if (!full.questions.length) problems.push(cards ? 'Add at least one flashcard' : 'Add at least one question');
+  if (!full.title || full.title === untitled(full.kind)) problems.push(cards ? 'Give your flashcards a name' : 'Give your quiz a name');
   if (!full.subject) problems.push('Select a subject');
   if (!full.grade) problems.push('Select a grade');
-  full.questions.forEach((q, i) => questionProblems(q).forEach((m) => problems.push(`Question ${i + 1} ${m}`)));
+  full.questions.forEach((q, i) => questionProblems(q).forEach((m) => problems.push(`${cards ? 'Flashcard' : 'Question'} ${i + 1} ${m}`)));
   if (problems.length) return res.status(400).json({ error: problems[0], problems });
   await query("UPDATE quizzes SET status='published', updated_at=now() WHERE id=$1", [quiz.id]);
   log.info('quiz.publish', { quiz: quiz.id, title: full.title }, req);
@@ -249,10 +254,10 @@ quizRouter.post('/quizzes/:id/duplicate', requireAuth, async (req, res) => {
   }
   const copy = await tx(async (c) => {
     const r = await c.query(
-      `INSERT INTO quizzes(owner_id,title,subject,grade,language,visibility,cover_image,teaching_goal,source,status,folder_id)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,'copy','draft',$9) RETURNING *`,
+      `INSERT INTO quizzes(owner_id,title,subject,grade,language,visibility,cover_image,teaching_goal,source,status,folder_id,kind)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,'copy','draft',$9,$10) RETURNING *`,
       [req.user.id, src.owner_id === req.user.id ? `${src.title} (copy)` : src.title, src.subject, src.grade,
-        src.language, src.visibility, src.cover_image, src.teaching_goal, src.owner_id === req.user.id ? src.folder_id : null],
+        src.language, src.visibility, src.cover_image, src.teaching_goal, src.owner_id === req.user.id ? src.folder_id : null, src.kind],
     );
     await insertQuestions(c, r.rows[0].id, src.questions, 0);
     return r.rows[0];
@@ -338,5 +343,24 @@ quizRouter.post('/quizzes/:id/reorder', requireAuth, async (req, res) => {
     }
   });
   await touch(quiz.id);
+  res.json({ quiz: await loadQuiz(quiz.id) });
+});
+
+/** Flashcards: swap front and back of every card (or of cardIds). */
+quizRouter.post('/quizzes/:id/flashcards/swap', requireAuth, async (req, res) => {
+  const quiz = await ownQuiz(req, res); if (!quiz) return;
+  if (quiz.kind !== 'flashcards') return res.status(400).json({ error: 'Not a flashcard set' });
+  const ids = Array.isArray(req.body?.cardIds) ? req.body.cardIds.map(Number) : null;
+  const cards = await many("SELECT * FROM questions WHERE quiz_id=$1 AND type='flashcard'", [quiz.id]);
+  await tx(async (c) => {
+    for (const q of cards.filter((x) => !ids || ids.includes(x.id))) {
+      const ex = q.extra || {};
+      const extra = { ...ex, back: q.text, backImage: q.image || null, imageCredit: ex.backImageCredit, backImageCredit: ex.imageCredit };
+      await c.query('UPDATE questions SET text=$2, image=$3, extra=$4 WHERE id=$1',
+        [q.id, String(ex.back || ''), ex.backImage || null, JSON.stringify(extra)]);
+    }
+  });
+  await touch(quiz.id);
+  log.info('flashcards.swap', { quiz: quiz.id, cards: ids || 'all' }, req);
   res.json({ quiz: await loadQuiz(quiz.id) });
 });

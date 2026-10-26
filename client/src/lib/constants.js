@@ -1,6 +1,6 @@
 import {
   SquareCheck, ListChecks, CircleCheck, PenLine, AlignLeft, ChartBar, ArrowDownUp, Link2, Brush, Table, FileText, Hand,
-  SquareChevronDown, Columns3, Highlighter, Grid3x3, Tag, Crosshair, ChartLine, Sigma, Video, Mic, Cloud, MessagesSquare, Grid2x2Check,
+  SquareChevronDown, Columns3, Highlighter, Grid3x3, Tag, Crosshair, ChartLine, Sigma, Video, Mic, Cloud, MessagesSquare, Grid2x2Check, Layers,
 } from 'lucide-react';
 import i18n, { qtypeText } from '../i18n/index.js';
 
@@ -62,6 +62,8 @@ export const QTYPES = {
   poll: { label: 'Poll', icon: ChartBar, group: O, ...blue, desc: "Collect everyone's opinion on a list of options.", graded: 'Ungraded' },
   wordcloud: { label: 'Word cloud', icon: Cloud, group: O, ...blue, desc: 'Collect short text responses live in a word cloud.', graded: 'Ungraded' },
   discussion: { label: 'Discussion Board', icon: MessagesSquare, group: O, ...blue, desc: 'Students share ideas on a collaborative board in real time.', graded: 'Ungraded', isNew: true },
+  // only in flashcard sets: not offered in the quiz type picker
+  flashcard: { label: 'Flashcard', icon: Layers, group: null, color: 'text-violet-600', bg: 'bg-violet-50', desc: 'Term on the front, definition on the back.', graded: 'Ungraded', virtual: true },
 };
 // label / desc / graded are translated on read; group and graded keys stay English (used as ids)
 for (const [k, v] of Object.entries(QTYPES)) {

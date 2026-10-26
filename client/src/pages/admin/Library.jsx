@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Search, Pencil, Play, Share2, EllipsisVertical, Plus, ChevronDown, ChevronRight, Clock, Copy, Trash2, Archive, ArchiveRestore, ClipboardCheck, BookOpen, Link2, Folder, FolderPlus, FolderInput, X } from 'lucide-react';
+import { Search, Pencil, Play, Share2, EllipsisVertical, Plus, ChevronDown, ChevronRight, Clock, Copy, Trash2, Archive, ArchiveRestore, ClipboardCheck, BookOpen, Link2, Folder, FolderPlus, FolderInput, X, Layers } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import AdminLayout from '../../components/AdminLayout.jsx';
 import { shareWithStudents } from '../../components/InvitePanel.jsx';
@@ -9,6 +9,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { timeAgo } from '../../lib/constants.js';
 import { subjectLabel, gradeLabel } from '../../i18n/index.js';
 import { Empty, Menu, MenuItem, Modal, QuizThumb, useToast } from '../../components/ui.jsx';
+import { KindIcon, useItemCount } from '../../components/flashcards/FlashCard.jsx';
 
 /** Lookups over the flat folder list from GET /folders. */
 function useFolderTree(folders) {
@@ -88,6 +89,7 @@ function MoveModal({ items, tree, onClose, onMove }) {
 
 export default function Library() {
   const { t } = useTranslation('library');
+  const itemCount = useItemCount();
   const { user } = useAuth();
   const nav = useNavigate();
   const toast = useToast();
@@ -272,6 +274,7 @@ export default function Library() {
                 {browsing && <button className="btn-outline" onClick={() => setNaming({ parent: folderId })}><FolderPlus className="h-4 w-4" />{t('newFolder')}</button>}
                 <Menu trigger={<button className="btn-primary"><Plus className="h-4 w-4" />{t('addResource')}<ChevronDown className="h-4 w-4" /></button>}>
                   <MenuItem icon={ClipboardCheck} onClick={() => nav(`/admin/assessment/new${browsing && folderId ? `?folder=${folderId}` : ''}`)}>{t('assessment')}</MenuItem>
+                  <MenuItem icon={Layers} onClick={() => nav(`/admin/flashcards/new${browsing && folderId ? `?folder=${folderId}` : ''}`)}>{t('flashcards:kind')}</MenuItem>
                 </Menu>
               </div>
             </div>
@@ -321,7 +324,7 @@ export default function Library() {
                       <Link to={qz.status === 'draft' ? `/admin/quiz/${qz.id}/edit` : `/admin/quiz/${qz.id}`} className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 truncate font-semibold">{qz.title}{qz.status === 'draft' && <span className="rounded border border-slate-300 px-1 text-[10px] font-bold text-slate-500">{t('draftBadge')}</span>}</div>
                         <div className="flex items-center gap-1 text-xs text-slate-500">
-                          <ClipboardCheck className="h-3.5 w-3.5 text-green-600" />• {t('common:count.qs', { count: qz.question_count })}{qz.subject && ` • ${subjectLabel(qz.subject)}`}{qz.grade && ` • ${gradeLabel(qz.grade)}`}
+                          <KindIcon quiz={qz} />• {itemCount(qz)}{qz.subject && ` • ${subjectLabel(qz.subject)}`}{qz.grade && ` • ${gradeLabel(qz.grade)}`}
                           {!browsing && tree.byId.has(qz.folder_id) && <span className="flex min-w-0 items-center gap-1 truncate">• <Folder className="h-3 w-3 shrink-0 text-amber-500" />{tree.pathOf(qz.folder_id).map((f) => f.name).join(' / ')}</span>}
                         </div>
                       </Link>

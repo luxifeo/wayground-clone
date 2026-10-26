@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, ClipboardCheck, EllipsisVertical, Trash2, ChartPie, Square } from 'lucide-react';
+import { Search, ClipboardCheck, EllipsisVertical, Trash2, ChartPie, Square, Layers } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import AdminLayout from '../../components/AdminLayout.jsx';
 import { get, del, post } from '../../lib/api.js';
@@ -47,7 +47,7 @@ export default function Reports() {
             <tbody>
               {(list || []).map((s) => (
                 <tr key={s.id} className="cursor-pointer border-t border-slate-100 hover:bg-slate-50" onClick={() => nav(`/admin/reports/${s.id}`)}>
-                  <td className="p-3"><div className="font-semibold">{s.title}</div><div className="flex items-center gap-1 text-xs text-slate-500"><ClipboardCheck className="h-3.5 w-3.5 text-green-600" />{t('assessment')} · {t('common:count.qs', { count: s.question_count })}</div></td>
+                  <td className="p-3"><div className="font-semibold">{s.title}</div><div className="flex items-center gap-1 text-xs text-slate-500">{s.game_type === 'flashcards' ? <><Layers className="h-3.5 w-3.5 text-violet-600" />{t('flashcards:kind')} · {t('flashcards:count', { count: s.question_count })}</> : <><ClipboardCheck className="h-3.5 w-3.5 text-green-600" />{t('assessment')} · {t('common:count.qs', { count: s.question_count })}</>}</div></td>
                   <td className="p-3">{fmtDay(s.created_at, { month: 'short', day: 'numeric' })}</td>
                   <td className="p-3">{s.kind === 'homework' ? t('common:session.homework') : s.pace === 'teacher' ? t('common:session.teacherLed') : t('common:session.studentPaced')}{s.game_type === 'test' && ` · ${t('test')}`}</td>
                   <td className="p-3">{s.participants}</td>

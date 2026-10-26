@@ -14,6 +14,7 @@ import StartSession from './pages/admin/StartSession.jsx';
 import Worksheet from './pages/admin/Worksheet.jsx';
 import AdventureCreate from './pages/admin/AdventureCreate.jsx';
 import ReadingCreate from './pages/admin/ReadingCreate.jsx';
+import FlashcardsCreate from './pages/admin/FlashcardsCreate.jsx';
 import HostSession from './pages/host/HostSession.jsx';
 import Join from './pages/play/Join.jsx';
 import Game from './pages/play/Game.jsx';
@@ -36,6 +37,7 @@ export default function App() {
       <Route path="/admin/reports/:id" element={A(<ReportDetail />)} />
       <Route path="/admin/assessment/new" element={A(<AssessmentNew />)} />
       <Route path="/admin/reading/new" element={A(<ReadingCreate />)} />
+      <Route path="/admin/flashcards/new" element={A(<FlashcardsCreate />)} />
       <Route path="/admin/quiz/:id" element={A(<QuizDetail />)} />
       <Route path="/admin/quiz/:id/edit" element={A(<QuizEditor />)} />
       <Route path="/admin/quiz/:id/start" element={A(<StartSession />)} />

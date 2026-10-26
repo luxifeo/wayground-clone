@@ -51,6 +51,20 @@ const QUIZZES = [
   },
 ];
 
+const card = (front, back) => ({ type: 'flashcard', text: front, extra: { back } });
+
+QUIZZES.push({
+  title: 'Photosynthesis Flashcards', subject: 'Science', grade: '6th Grade', kind: 'flashcards',
+  questions: [
+    card('Photosynthesis', 'The process plants use to make food (sugar) from sunlight, water and carbon dioxide.'),
+    card('Chlorophyll', 'The green pigment in leaves that absorbs light energy.'),
+    card('Chloroplast', 'The part of a plant cell where photosynthesis happens.'),
+    card('Stomata', 'Tiny openings on leaves that let carbon dioxide in and oxygen out.'),
+    card('Glucose', 'The sugar plants make during photosynthesis and use for energy.'),
+    card('Oxygen', 'The gas plants release as a by-product of photosynthesis.'),
+  ],
+});
+
 const DIAGRAM_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400">
 <rect width="600" height="400" fill="#e0f2fe"/>
 <rect x="0" y="300" width="600" height="100" fill="#86efac"/>
@@ -105,8 +119,8 @@ async function main() {
     if (exists) continue;
     await tx(async (c) => {
       const r = await c.query(
-        `INSERT INTO quizzes(owner_id,title,subject,grade,status,visibility,source,plays) VALUES($1,$2,$3,$4,'published','public','scratch',$5) RETURNING id`,
-        [user.id, qz.title, qz.subject, qz.grade, Math.floor(Math.random() * 50)]);
+        `INSERT INTO quizzes(owner_id,title,subject,grade,status,visibility,source,plays,kind) VALUES($1,$2,$3,$4,'published','public','scratch',$5,$6) RETURNING id`,
+        [user.id, qz.title, qz.subject, qz.grade, Math.floor(Math.random() * 50), qz.kind || 'quiz']);
       await insertQuestions(c, r.rows[0].id, qz.questions, 0);
     });
     console.log('seeded', qz.title);

@@ -150,6 +150,14 @@ export function QuestionBody({ q, showAnswers = true, compact = false, showPassa
       );
       break;
     }
+    case 'flashcard':
+      body = (ex.back || ex.backImage) && (
+        <div className="flex items-start gap-3 rounded-lg bg-violet-50/60 px-3 py-2">
+          {ex.backImage && <img src={ex.backImage} alt="" className="h-14 w-16 shrink-0 rounded-lg border border-slate-200 object-cover" />}
+          <div className="whitespace-pre-wrap text-sm text-slate-700">{showAnswers ? ex.back : '____________'}</div>
+        </div>
+      );
+      break;
     default:
       body = null;
   }

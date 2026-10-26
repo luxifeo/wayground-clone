@@ -135,6 +135,7 @@ export async function playerState(sessionId) {
     const q = snapshotQuestion(s, s.current_index);
     if (q) {
       st.question = sanitizeQuestion(q, { shuffleAnswers: !!s.settings.shuffleAnswers, seed: s.id });
+      if (s.game_type === 'flashcards') st.flipped = s.phase === 'back';
       if (s.phase === 'reveal' || s.phase === 'leaderboard') {
         st.reveal = revealFor(q);
         st.explanation = q.explanation;

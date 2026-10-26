@@ -51,6 +51,7 @@ export default function ReportDetail() {
 
   if (!d) return <AdminLayout compact><div className="grid h-full place-items-center"><Spinner className="h-8 w-8 text-slate-400" /></div></AdminLayout>;
   const s = d.session;
+  const fc = s.game_type === 'flashcards';
   const rename = async () => {
     setRenaming(false);
     if (newTitle.trim() && newTitle.trim() !== s.title) { await api(`/sessions/${id}`, { method: 'PATCH', body: { title: newTitle.trim() } }); load(); }
@@ -92,7 +93,7 @@ export default function ReportDetail() {
             </div>
             <div className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
               <CalendarDays className="h-4 w-4" />{t('started', { date: fmtDate(s.started_at || s.created_at) })}
-              <span className="text-slate-300">·</span>{s.kind === 'homework' ? t('assignedQuiz') : t(s.pace === 'teacher' ? 'common:session.teacherLed' : 'common:session.studentPaced')}{s.game_type === 'test' && ` · ${t('common:session.test')}`}{s.game_type === 'adventure' && ` · 🗺️ ${t('common:session.adventure')}`}{s.settings?.scoring === 'perQuestion' && ` · ${t('scoringPerQuestion')}`}
+              <span className="text-slate-300">·</span>{s.kind === 'homework' ? t('assignedQuiz') : t(s.pace === 'teacher' ? 'common:session.teacherLed' : 'common:session.studentPaced')}{s.game_type === 'test' && ` · ${t('common:session.test')}`}{s.game_type === 'adventure' && ` · 🗺️ ${t('common:session.adventure')}`}{fc && ` · ${t('flashcards:kind')}`}{s.settings?.scoring === 'perQuestion' && ` · ${t('scoringPerQuestion')}`}
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -112,7 +113,7 @@ export default function ReportDetail() {
 
         <div className="mt-5 grid gap-3 md:grid-cols-5">
           <div className="card col-span-2 p-4">
-            <div className="text-xs font-semibold text-slate-500">{t('classAccuracy')}</div>
+            <div className="text-xs font-semibold text-slate-500">{fc ? t('flashcards:report.confidence') : t('classAccuracy')}</div>
             <div className="mt-2 flex items-center gap-3">
               <div className="h-3 flex-1 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${d.accuracy ?? 0}%` }} /></div>
               <span className="text-2xl font-bold">{d.accuracy ?? '–'}%</span>
@@ -133,7 +134,7 @@ export default function ReportDetail() {
           <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-slate-600">
-                <tr><th className="p-3">#</th><th className="p-3">{t('name')}</th><th className="p-3">{t('score')}</th><th className="p-3">{t('accuracy')}</th>{d.questions.map((q, i) => <th key={q.id} className="p-1 text-center text-xs">{t('qShort', { n: i + 1 })}<div className="font-normal text-slate-400">{q.accuracy ?? '–'}%</div></th>)}<th className="sticky right-0 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.25)] w-10 bg-slate-50 p-1" /></tr>
+                <tr><th className="p-3">#</th><th className="p-3">{t('name')}</th><th className="p-3">{t('score')}</th><th className="p-3">{fc ? t('flashcards:report.confidence') : t('accuracy')}</th>{d.questions.map((q, i) => <th key={q.id} className="p-1 text-center text-xs">{t('qShort', { n: i + 1 })}<div className="font-normal text-slate-400">{q.accuracy ?? '–'}%</div></th>)}<th className="sticky right-0 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.25)] w-10 bg-slate-50 p-1" /></tr>
               </thead>
               <tbody>
                 {d.players.map((p) => (
@@ -144,7 +145,7 @@ export default function ReportDetail() {
                       : !p.finished_at && s.status !== 'ended' && <span className="whitespace-nowrap rounded bg-emerald-50 px-1.5 text-[10px] font-bold uppercase text-emerald-600">{t('common:status.inProgress')}</span>}</span></td>
                     <td className="p-3 font-bold">{p.score}</td>
                     <td className="p-3">{p.accuracy === null ? '–' : `${p.accuracy}%`}</td>
-                    {p.statuses.map((st, i) => <td key={i} className="p-1"><span className={`mx-auto block h-6 w-6 rounded ${st ? ST[st] : 'bg-slate-100'}`} title={t(`common:result.${st || 'unattempted'}`)} /></td>)}
+                    {p.statuses.map((st, i) => <td key={i} className="p-1"><span className={`mx-auto block h-6 w-6 rounded ${st ? ST[st] : 'bg-slate-100'}`} title={fc ? t(`flashcards:result.${st || 'unattempted'}`) : t(`common:result.${st || 'unattempted'}`)} /></td>)}
                     <td className="sticky right-0 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.25)] bg-white p-1 group-hover:bg-slate-50"><ParticipantActions sessionId={s.id} player={p} onChange={() => load()} /></td>
                   </tr>
                 ))}

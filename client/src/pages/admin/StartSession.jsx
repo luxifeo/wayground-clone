@@ -5,6 +5,7 @@ import { ArrowLeft, ChevronLeft, Play, Settings, Target, ShieldCheck, Gamepad2, 
 import { get, post } from '../../lib/api.js';
 import { DEFAULT_SETTINGS } from '../../lib/constants.js';
 import { Segmented, Spinner, Toggle, useToast } from '../../components/ui.jsx';
+import FlashcardsStart from '../../components/flashcards/FlashcardsStart.jsx';
 
 // title / desc come from start:modes.<key>; modes with `page` open their own create page (texts from <key>:mode / modeDesc)
 const MODES = [
@@ -60,6 +61,7 @@ export default function StartSession() {
   };
 
   if (!quiz) return <div className="grid h-full place-items-center"><Spinner className="h-8 w-8 text-slate-400" /></div>;
+  if (quiz.kind === 'flashcards') return <FlashcardsStart quiz={quiz} kind={kind} />;
 
   if (!mode) {
     return (

@@ -36,5 +36,6 @@
   "audio": { "label": "Trả lời bằng giọng nói", "desc": "Học sinh ghi âm câu trả lời bằng micro." },
   "poll": { "label": "Thăm dò ý kiến", "desc": "Thu thập ý kiến của mọi người qua danh sách lựa chọn." },
   "wordcloud": { "label": "Đám mây từ", "desc": "Thu thập các câu trả lời ngắn và hiển thị trực tiếp thành đám mây từ." },
-  "discussion": { "label": "Bảng thảo luận", "desc": "Học sinh chia sẻ ý tưởng trên bảng chung theo thời gian thực." }
+  "discussion": { "label": "Bảng thảo luận", "desc": "Học sinh chia sẻ ý tưởng trên bảng chung theo thời gian thực." },
+  "flashcard": { "label": "Thẻ ghi nhớ", "desc": "Thuật ngữ ở mặt trước, định nghĩa ở mặt sau." }
 }

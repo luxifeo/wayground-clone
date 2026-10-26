@@ -22,12 +22,13 @@ import { buildLayout, cwNormalize } from './crossword.js';
 //   hotspot    image + options regions [{id,x,y,w,h}] ; answer [ids]                     player [ids]
 //   graphing   extra {xmin,xmax,ymin,ymax,mode:'points'|'line'}; answer {points:[[x,y]]} player {points}
 //   crossword  options words [{id,answer,clue}]; extra.layout {rows,cols,entries:[{id,row,col,dir,len,num}]} (server built)  player {wordId: letters}
+//   flashcard  text = front, image = front image; extra.back, extra.backImage                player 'know' | 'learning' | 'seen'
 // Any question may carry extra.passage (shown next to the question).
 
 export const QUESTION_TYPES = [
   'mcq', 'msq', 'tf', 'fill', 'open', 'poll', 'reorder', 'match', 'draw', 'dropdown', 'dragdrop', 'categorize',
   'hottext', 'matchgrid', 'tablefill', 'labeling', 'hotspot', 'graphing', 'math', 'wordcloud', 'audio', 'video', 'discussion',
-  'crossword',
+  'crossword', 'flashcard',
 ];
 export const UNGRADED_TYPES = ['open', 'poll', 'draw', 'wordcloud', 'audio', 'video', 'discussion'];
 
@@ -89,6 +90,12 @@ function graphLine(points) {
 
 /** Returns { status, fraction } for an answer. */
 export function grade(q, answer) {
+  // flashcards: "I know" counts as correct, "I'm learning" as not yet, pre-reading is only recorded
+  if (q.type === 'flashcard') {
+    if (answer === 'know') return { status: 'correct', fraction: 1 };
+    if (answer === 'learning') return { status: 'incorrect', fraction: 0 };
+    return isEmpty(answer) ? { status: 'skipped', fraction: 0 } : { status: 'ungraded', fraction: 0 };
+  }
   if (UNGRADED_TYPES.includes(q.type)) return isEmpty(answer) ? { status: 'skipped', fraction: 0 } : { status: 'ungraded', fraction: 0 };
   if (isEmpty(answer)) return { status: 'skipped', fraction: 0 };
   const opts = q.options || [];
@@ -198,6 +205,7 @@ export const SCORING_MODES = ['classic', 'perQuestion'];
  * scoring 'perQuestion': 1 point for a fully correct answer, otherwise 0 (no speed / streak bonus).
  */
 export function computeScore({ q, fraction, timeMs, timerOn, streak, gameType, scoring = 'classic' }) {
+  if (q.type === 'flashcard') return 0;
   if (scoring === 'perQuestion') return fraction >= 1 ? 1 : 0;
   if (fraction <= 0) return 0;
   const pts = q.points || 1;
@@ -274,6 +282,8 @@ export function sanitizeQuestion(q, { shuffleAnswers = false, seed = 0 } = {}) {
         graph: { xmin: ex.xmin ?? -10, xmax: ex.xmax ?? 10, ymin: ex.ymin ?? -10, ymax: ex.ymax ?? 10, mode: ex.mode || 'points' },
         expected: ex.mode === 'line' ? 2 : (q.answer?.points || []).length,
       };
+    case 'flashcard':
+      return { ...base, back: ex.back || '', backImage: ex.backImage || null };
     case 'crossword': {
       const lay = Array.isArray(ex.layout?.entries) ? ex.layout : buildLayout(opts);
       return {
@@ -303,6 +313,7 @@ export function revealFor(q) {
     case 'matchgrid': return { grid: q.answer || {} };
     case 'tablefill': return { cells: Object.fromEntries((q.extra?.table?.rows || []).flat().filter((c) => c?.t === 'blank').map((c) => [c.id, c.accepted || []])) };
     case 'graphing': return { points: q.answer?.points || [] };
+    case 'flashcard': return { back: q.extra?.back || '', backImage: q.extra?.backImage || null };
     case 'crossword': return { entries: Object.fromEntries(opts.map((o) => [o.id, cwNormalize(o.answer)])) };
     default: return {};
   }
@@ -441,6 +452,11 @@ export function normalizeQuestion(input) {
       answer = null;
       break;
     }
+    case 'flashcard':
+      options = []; answer = null;
+      extra.back = str(extra.back);
+      extra.backImage = extra.backImage || null;
+      break;
     default:
       options = []; answer = null;
   }
@@ -459,7 +475,7 @@ export function normalizeQuestion(input) {
 export function questionProblems(q) {
   const p = [];
   const plain = String(q.text || '').replace(/\[\[[^\]]+\]\]/g, '').trim();
-  if (!plain && !q.image && !['hottext', 'tablefill'].includes(q.type)) p.push('has no question text');
+  if (!plain && !q.image && !['hottext', 'tablefill'].includes(q.type)) p.push(q.type === 'flashcard' ? 'has an empty front' : 'has no question text');
   const opts = q.options || [];
   switch (q.type) {
     case 'mcq': case 'msq':
@@ -473,6 +489,9 @@ export function questionProblems(q) {
     case 'hottext': case 'hotspot': if (!(q.answer || []).length) p.push('needs a correct selection'); break;
     case 'tablefill': if (!(q.extra?.table?.rows || []).flat().some((c) => c?.t === 'blank')) p.push('needs at least one blank cell'); break;
     case 'graphing': if (!(q.answer?.points || []).length) p.push('needs the correct points'); break;
+    case 'flashcard':
+      if (!String(q.extra?.back || '').trim() && !q.extra?.backImage) p.push('has an empty back');
+      break;
     case 'crossword':
       if (opts.length < 2) p.push('needs at least 2 words');
       if (opts.some((o) => !String(o.clue || '').trim())) p.push('needs a clue for every word');

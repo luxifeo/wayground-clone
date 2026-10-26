@@ -72,6 +72,7 @@ UNSPLASH_ACCESS_KEY=...
 - Host: Student paced hoặc Teacher led, chế độ Classic / Test; cài đặt số lần làm, timer, xáo câu / đáp án, hiện đáp án, leaderboard, memes, ẩn tên, bỏ qua câu. Lobby có mã 6 số + QR, theo dõi trực tiếp, reveal + phân bố đáp án, leaderboard, podium.
 - **Share with students**: tạo ngay bài giao hạn 24 giờ, trang báo cáo có khung *Invite participants* (mã tham gia, link `/join?gc=…`, QR phóng to, chia sẻ qua Google Classroom / Teams / Email / WhatsApp / Facebook / X, sửa deadline) và drawer *Edit Settings* cho phiên đang chạy. Học sinh vào bài giao thấy màn hình chờ với nút *Start game* và deadline.
 - Assign (homework) có hạn chót. Báo cáo: độ chính xác lớp, bảng học sinh × câu hỏi, phân tích từng câu, chấm tay / chấm AI, xuất CSV, mở lại / kết thúc phiên. Worksheet in được (có đáp án).
+- **Thẻ ghi nhớ (Flashcards)** (`/admin/flashcards/new`): tạo bằng AI từ văn bản dán vào (các dòng “thuật ngữ - định nghĩa” được tách thành thẻ ngay, không gọi AI), tài liệu (PDF / DOCX / TXT / ảnh), chủ đề hoặc link bài viết; hoặc tạo từ đầu. Trình soạn thẻ mặt trước / mặt sau (chữ + ảnh), đổi mặt, xem trước, AI: thêm thẻ tương tự, sửa ngữ pháp, dịch, tuỳ chỉnh bằng câu lệnh. Chơi **Live** (giáo viên lật thẻ bằng Space, chuyển thẻ bằng ←/→, màn hình học sinh đi theo) hoặc **Giao bài**: học sinh chọn *Luyện tập* (“Đang học” / “Đã thuộc”, thẻ chưa thuộc quay lại tới khi thuộc) hoặc *Đọc trước*, có xáo trộn, kết quả “độ tự tin” và quiz kiểm tra trí nhớ. In bộ thẻ để cắt.
 
 **Học sinh**
 - Vào bằng mã, chọn tên + avatar, phòng chờ có reaction.

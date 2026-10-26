@@ -56,6 +56,12 @@ const VI = {
   Unauthorized: 'Bạn cần đăng nhập',
   'You were removed from this game': 'Bạn đã bị xoá khỏi game này',
   'Could not reach the server': 'Không kết nối được máy chủ',
+  'Add at least one flashcard': 'Thêm ít nhất một thẻ',
+  'Give your flashcards a name': 'Hãy đặt tên cho bộ thẻ',
+  'Not a flashcard set': 'Đây không phải bộ flashcards',
+  'Not a running flashcard session': 'Đây không phải phiên flashcards đang diễn ra',
+  'The AI did not return any usable flashcards. Try again.': 'AI không trả về thẻ nào dùng được. Hãy thử lại.',
+  'Enter a topic, paste text, upload a file or add a link': 'Nhập chủ đề, dán văn bản, tải tệp lên hoặc thêm đường link',
 };
 
 const PROBLEMS = {
@@ -71,11 +77,14 @@ const PROBLEMS = {
   'needs the correct points': 'cần có các điểm đúng',
   'needs at least 2 words': 'cần ít nhất 2 từ',
   'needs a clue for every word': 'cần gợi ý cho mọi từ',
+  'has an empty front': 'chưa có nội dung mặt trước',
+  'has an empty back': 'chưa có nội dung mặt sau',
 };
 
 /** Messages with variable parts: [pattern, replacement]. */
 const PATTERNS = [
   [/^Question (\d+) (.+)$/, (_m, n, rest) => `Câu ${n} ${PROBLEMS[rest] || rest}`],
+  [/^Flashcard (\d+) (.+)$/, (_m, n, rest) => `Thẻ ${n} ${PROBLEMS[rest] || rest}`],
   [/^Only (\d+) attempt\(s\) allowed$/, (_m, n) => `Chỉ được làm tối đa ${n} lần`],
   [/^You have used all (\d+) attempt\(s\) for this game$/, (_m, n) => `Bạn đã dùng hết ${n} lượt làm bài này`],
   [/^"(.+)" looks like a scanned PDF with no text\. Upload page images instead\.$/, (_m, f) => `"${f}" có vẻ là PDF scan không có chữ. Hãy tải ảnh từng trang lên.`],

@@ -30,7 +30,7 @@ export const DEFAULT_SETTINGS = {
   deviceLock: true,         // same device counts as the same student (turn off for shared computers)
 };
 
-const GAME_TYPES = ['classic', 'test', 'adventure'];
+const GAME_TYPES = ['classic', 'test', 'adventure', 'flashcards'];
 const ADVENTURE_WORLDS = ['dino', 'bakery', 'space', 'pirate', 'unicorn', 'panda', 'fire', 'candy', 'camping', 'dessert'];
 
 /** Adventure options chosen by the teacher (world, age group, difficulty, runs, question count). */
@@ -73,7 +73,9 @@ sessionRouter.post('/sessions', requireAuth, async (req, res) => {
   }
   if (!quiz.questions.length) return res.status(400).json({ error: 'This quiz has no questions' });
   const kind = ['live', 'homework', 'preview'].includes(b.kind) ? b.kind : 'live';
-  const gameType = GAME_TYPES.includes(b.gameType) ? b.gameType : 'classic';
+  // a flashcard set is always played as flashcards, and only a flashcard set can be
+  const gameType = quiz.kind === 'flashcards' ? 'flashcards'
+    : GAME_TYPES.includes(b.gameType) && b.gameType !== 'flashcards' ? b.gameType : 'classic';
   // adventures are always student paced: everyone walks their own map
   const pace = kind === 'live' && b.pace === 'teacher' && gameType !== 'adventure' ? 'teacher' : 'student';
   const settings = { ...DEFAULT_SETTINGS, ...(b.settings || {}) };
@@ -82,6 +84,15 @@ sessionRouter.post('/sessions', requireAuth, async (req, res) => {
   if (gameType === 'adventure') {
     settings.adventure = cleanAdventure(b.settings?.adventure);
     Object.assign(settings, { timer: false, leaderboard: false, memes: false, showAnswers: 'on', skipQuestions: false });
+  }
+  if (gameType === 'flashcards') {
+    // students choose shuffle themselves (the setting is their default) and may restart as often as they like
+    settings.shuffleCards = b.settings?.shuffleCards !== false;
+    settings.recallQuiz = b.settings?.recallQuiz !== false;
+    Object.assign(settings, {
+      shuffleQuestions: false, shuffleAnswers: false, attempts: 0, timer: false, leaderboard: false, memes: false,
+      skipQuestions: false, showAnswers: 'on', scoring: 'classic',
+    });
   }
   if (kind === 'preview') { settings.shuffleQuestions = false; settings.attempts = 0; } // teachers may replay previews
   let questions = quiz.questions;
@@ -148,7 +159,16 @@ sessionRouter.delete('/sessions/:id', requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
+/** Teacher-led flashcards: put card `index` on every screen, front or back up. */
+async function showCard(s, index, flipped = false) {
+  const total = s.quiz_snapshot.questions.length;
+  const i = Math.max(0, Math.min(total - 1, index));
+  await query('UPDATE sessions SET current_index=$2, phase=$3, question_started=now() WHERE id=$1', [s.id, i, flipped ? 'back' : 'front']);
+  broadcast(s.id, { players: true });
+}
+
 async function showQuestion(s, index) {
+  if (s.game_type === 'flashcards') return showCard(s, index);
   const total = s.quiz_snapshot.questions.length;
   if (index >= total) return endSession(s.id);
   await query("UPDATE sessions SET current_index=$2, phase='question', question_started=now() WHERE id=$1", [s.id, index]);
@@ -178,6 +198,19 @@ sessionRouter.post('/sessions/:id/start', requireAuth, async (req, res) => {
     await query("UPDATE sessions SET status='running', started_at=now() WHERE id=$1", [s.id]);
     if (s.pace === 'teacher') await showQuestion({ ...s, status: 'running' }, 0);
   }
+  broadcast(s.id, { players: true });
+  res.json(await hostState(s.id));
+});
+
+/** Teacher-led flashcards: go to a card and/or flip it ({ index?, flipped? }). */
+sessionRouter.post('/sessions/:id/card', requireAuth, async (req, res) => {
+  const s = await ownSession(req, res); if (!s) return;
+  if (s.game_type !== 'flashcards' || s.pace !== 'teacher' || s.status !== 'running') {
+    return res.status(400).json({ error: 'Not a running flashcard session' });
+  }
+  const index = Number.isInteger(req.body?.index) ? req.body.index : s.current_index;
+  const flipped = typeof req.body?.flipped === 'boolean' ? req.body.flipped : index === s.current_index && s.phase === 'back';
+  await showCard(s, index, flipped);
   broadcast(s.id, { players: true });
   res.json(await hostState(s.id));
 });
@@ -304,6 +337,7 @@ const sessionPublic = (s) => ({
     showAnswers: s.settings.showAnswers, showAnswersAfter: s.settings.showAnswersAfter, skipQuestions: !!s.settings.skipQuestions,
     serious: !!s.settings.serious, music: !!s.settings.music, attempts: s.settings.attempts || 0,
     scoring: s.settings.scoring || 'classic',
+    ...(s.game_type === 'flashcards' && { shuffleCards: s.settings.shuffleCards !== false, recallQuiz: s.settings.recallQuiz !== false }),
   },
   adventure: s.game_type === 'adventure' ? s.settings.adventure || cleanAdventure() : undefined,
 });

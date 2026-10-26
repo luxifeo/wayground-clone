@@ -16,6 +16,7 @@ import { WordCloud } from '../../components/play/answers.jsx';
 import ParticipantActions from '../../components/ParticipantActions.jsx';
 import SuspectBadge from '../../components/SuspectBadge.jsx';
 import LanguageSwitcher from '../../components/LanguageSwitcher.jsx';
+import FlashcardsHost from '../../components/flashcards/FlashcardsHost.jsx';
 
 const STATUS_COLOR = { correct: 'bg-emerald-500', incorrect: 'bg-red-500', partial: 'bg-amber-400', ungraded: 'bg-blue-500', skipped: 'bg-slate-400' };
 
@@ -276,10 +277,10 @@ export default function HostSession() {
           </div>
         </div>
         <div className="mx-auto mt-3 flex items-center gap-3 rounded-2xl bg-black/50 p-3">
-          <button onClick={() => { sfx.start(); act('start'); }} disabled={!data.players.length} className="game-btn w-72 bg-brand-500 py-3 text-xl text-white disabled:opacity-50">{t('start')}</button>
+          <button onClick={() => { sfx.start(); act('start'); }} disabled={!data.players.length && s.game_type !== 'flashcards'} className="game-btn w-72 bg-brand-500 py-3 text-xl text-white disabled:opacity-50">{t('start')}</button>
           <span className="flex items-center gap-2 rounded-xl bg-black/40 px-4 py-3 font-game text-xl font-bold text-white"><Users className="h-6 w-6" />{data.players.length}</span>
         </div>
-        <div className="mx-auto mt-2 text-sm text-white/60">{t(s.pace === 'teacher' ? 'common:session.teacherLed' : s.game_type === 'test' ? 'common:session.test' : 'common:session.classic')} · {t('common:count.questions', { count: total })}</div>
+        <div className="mx-auto mt-2 text-sm text-white/60">{s.game_type === 'flashcards' ? t('flashcards:count', { count: total }) : <>{t(s.pace === 'teacher' ? 'common:session.teacherLed' : s.game_type === 'test' ? 'common:session.test' : 'common:session.classic')} · {t('common:count.questions', { count: total })}</>}</div>
         <div className="mx-auto mt-8 flex max-w-5xl flex-wrap justify-center gap-4 px-6 pb-10">
           {data.players.length === 0 && <div className="mt-10 animate-pulse font-game text-xl text-white/70">{t('waiting')}</div>}
           {data.players.map((p) => (
@@ -292,6 +293,11 @@ export default function HostSession() {
         {floating}
       </div>
     );
+  }
+
+  // ---------------- flashcards: the teacher shows and flips the cards
+  if (s.game_type === 'flashcards' && (s.status === 'ended' || s.pace === 'teacher')) {
+    return <FlashcardsHost data={data} setData={setData} topBar={topBar} floating={floating} />;
   }
 
   // ---------------- ended

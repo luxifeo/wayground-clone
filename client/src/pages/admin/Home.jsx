@@ -9,13 +9,14 @@ import { get } from '../../lib/api.js';
 import { QuizThumb } from '../../components/ui.jsx';
 import { timeAgo } from '../../lib/constants.js';
 import { subjectLabel } from '../../i18n/index.js';
+import { KindIcon, isFlashcards, useItemCount } from '../../components/flashcards/FlashCard.jsx';
 
 const RESOURCES = [
   { key: 'assessment', icon: ClipboardCheck, color: 'bg-green-600', to: '/admin/assessment/new' },
   { key: 'presentation', icon: Presentation, color: 'bg-orange-500' },
   { key: 'video', icon: Clapperboard, color: 'bg-rose-600' },
   { key: 'passage', icon: BookOpenText, color: 'bg-sky-600', to: '/admin/reading/new' },
-  { key: 'flashcards', icon: Layers, color: 'bg-violet-600' },
+  { key: 'flashcards', icon: Layers, color: 'bg-violet-600', to: '/admin/flashcards/new' },
 ];
 
 function greeting() {
@@ -32,6 +33,7 @@ export default function Home() {
   const [recent, setRecent] = useState([]);
   const [ai, setAi] = useState(null);
   const fileRef = useRef(null);
+  const itemCount = useItemCount();
 
   useEffect(() => { get('/quizzes').then((d) => setRecent(d.quizzes.slice(0, 6))).catch(() => {}); }, []);
 
@@ -118,7 +120,7 @@ export default function Home() {
                   <QuizThumb quiz={qz} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-semibold">{qz.title}</div>
-                    <div className="text-xs text-slate-500">{t('common:count.qs', { count: qz.question_count })} · {qz.status === 'draft' ? <span className="text-amber-600">{t('common:status.draft')}</span> : subjectLabel(qz.subject) || t('recent.assessment')} · {timeAgo(qz.updated_at)}</div>
+                    <div className="flex items-center gap-1 text-xs text-slate-500"><KindIcon quiz={qz} />{itemCount(qz)} · {qz.status === 'draft' ? <span className="text-amber-600">{t('common:status.draft')}</span> : subjectLabel(qz.subject) || (isFlashcards(qz) ? t('resources.flashcards.title') : t('recent.assessment'))} · {timeAgo(qz.updated_at)}</div>
                   </div>
                   <Play className="h-4 w-4 text-slate-400" />
                 </Link>

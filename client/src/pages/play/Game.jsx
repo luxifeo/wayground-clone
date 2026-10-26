@@ -10,6 +10,7 @@ import { Avatar, LogoMark, Spinner } from '../../components/ui.jsx';
 import QuestionPlayer from '../../components/play/QuestionPlayer.jsx';
 import Summary from './Summary.jsx';
 import AdventureGame from '../../components/adventure/AdventureGame.jsx';
+import FlashcardsPlay from '../../components/flashcards/FlashcardsPlay.jsx';
 import LanguageSwitcher from '../../components/LanguageSwitcher.jsx';
 import { fmtDate } from '../../i18n/index.js';
 
@@ -164,6 +165,10 @@ export default function Game() {
   if (session.gameType === 'adventure' && state.status === 'running') {
     return <AdventureGame key={token} token={token} data={data} onAgain={(tk) => nav(`/play/${tk}`, { replace: true })} />;
   }
+  // flashcards: live cards follow the teacher; self-paced runs have practice / pre-read and their own summary
+  if (session.gameType === 'flashcards' && state.status !== 'lobby') {
+    return <FlashcardsPlay key={token} token={token} data={data} state={state} onAgain={(tk) => nav(`/play/${tk}`, { replace: true })} />;
+  }
 
   const ended = state.status === 'ended';
   if (finished || (ended && !isTeacher) || (ended && isTeacher)) {
@@ -195,7 +200,7 @@ export default function Game() {
             <div className="-mt-2 h-10 w-56 rounded-[50%] bg-gradient-to-b from-pink-400 to-pink-700 shadow-2xl" />
             <div className="mt-2 font-game text-2xl font-bold text-white">{data.participant.name}</div>
           </div>
-          <div className="text-sm text-white/70">{session.title} · {t('common:count.questions', { count: total })}</div>
+          <div className="text-sm text-white/70">{session.title} · {session.gameType === 'flashcards' ? t('flashcards:count', { count: total }) : t('common:count.questions', { count: total })}</div>
           <div className="mt-6 flex gap-2">
             {REACTIONS.map((e) => <button key={e} onClick={() => sock.current?.emit('player:reaction', { emoji: e })} className="rounded-xl bg-white/10 px-3 py-2 text-2xl transition hover:scale-110 hover:bg-white/20">{e}</button>)}
           </div>

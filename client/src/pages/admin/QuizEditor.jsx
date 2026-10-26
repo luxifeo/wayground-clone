@@ -15,6 +15,7 @@ import AIGenerateModal from '../../components/AIGenerateModal.jsx';
 import { ZoomImage } from '../../components/Passage.jsx';
 import { useUpload } from '../../components/editor/bodies.jsx';
 import i18n, { subjectLabel, gradeLabel, languageLabel } from '../../i18n/index.js';
+import FlashcardsEditor from '../../components/flashcards/FlashcardsEditor.jsx';
 
 export function SettingsModal({ quiz, open, onClose, onSaved, requireAll }) {
   const toast = useToast();
@@ -26,14 +27,16 @@ export function SettingsModal({ quiz, open, onClose, onSaved, requireAll }) {
   useEffect(() => { if (open) { setF(quiz); setTried(false); } }, [open, quiz]);
   if (!f) return null;
   const set = (k) => (v) => setF({ ...f, [k]: v });
-  const missing = { title: !f.title?.trim() || f.title === 'Untitled Quiz', subject: !f.subject, grade: !f.grade };
+  const cards = quiz.kind === 'flashcards';
+  const untitled = cards ? 'Untitled Flashcards' : 'Untitled Quiz';
+  const missing = { title: !f.title?.trim() || f.title === untitled, subject: !f.subject, grade: !f.grade };
   const save = async () => {
     setTried(true);
     if (requireAll && (missing.title || missing.subject || missing.grade)) return;
     setBusy(true);
     try {
       const d = await patch(`/quizzes/${quiz.id}`, {
-        title: f.title?.trim() || 'Untitled Quiz', subject: f.subject, grade: f.grade, language: f.language,
+        title: f.title?.trim() || untitled, subject: f.subject, grade: f.grade, language: f.language,
         visibility: f.visibility, cover_image: f.cover_image, teaching_goal: f.teaching_goal,
       });
       onSaved(d.quiz);
@@ -41,7 +44,7 @@ export function SettingsModal({ quiz, open, onClose, onSaved, requireAll }) {
   };
   const err = (k, msg) => tried && requireAll && missing[k] && <div className="mt-1 text-xs font-semibold text-red-600">⚠ {msg}</div>;
   return (
-    <Modal open={open} onClose={onClose} width="max-w-3xl" title={t('settings.title')} icon={<Settings className="h-5 w-5 text-brand-500" />}
+    <Modal open={open} onClose={onClose} width="max-w-3xl" title={t(cards ? 'flashcards:settingsTitle' : 'settings.title')} icon={<Settings className="h-5 w-5 text-brand-500" />}
       footer={<><button className="btn-outline" onClick={onClose}>{t('common:actions.cancel')}</button><button className="btn-primary" onClick={save} disabled={busy}>{busy && <Spinner className="h-4 w-4" />}{t('common:actions.save')}</button></>}
     >
       <div className="grid gap-5 md:grid-cols-[1fr_1fr]">
@@ -49,8 +52,8 @@ export function SettingsModal({ quiz, open, onClose, onSaved, requireAll }) {
           <div>
             <label className="label">{t('settings.name')}</label>
             <div className="relative">
-              <input className={`input pr-14 ${tried && requireAll && missing.title ? 'border-red-400' : ''}`} maxLength={64} value={f.title === 'Untitled Quiz' ? '' : f.title || ''} placeholder={t('settings.untitled')} onChange={(e) => set('title')(e.target.value)} autoFocus />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">{(f.title === 'Untitled Quiz' ? '' : f.title || '').length}/64</span>
+              <input className={`input pr-14 ${tried && requireAll && missing.title ? 'border-red-400' : ''}`} maxLength={64} value={f.title === untitled ? '' : f.title || ''} placeholder={t('settings.untitled')} onChange={(e) => set('title')(e.target.value)} autoFocus />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">{(f.title === untitled ? '' : f.title || '').length}/64</span>
             </div>
             {err('title', t('settings.nameRequired'))}
           </div>
@@ -161,6 +164,7 @@ export default function QuizEditor() {
   useEffect(() => { load(); }, [load]);
 
   if (!quiz) return <div className="grid h-full place-items-center"><Spinner className="h-8 w-8 text-slate-400" /></div>;
+  if (quiz.kind === 'flashcards') return <FlashcardsEditor quiz={quiz} setQuiz={setQuiz} load={load} />;
   const qs = quiz.questions;
   const totalPts = qs.filter((q) => !UNGRADED.includes(q.type)).reduce((a, q) => a + q.points, 0);
   const totalTime = qs.reduce((a, q) => a + q.time_limit, 0);

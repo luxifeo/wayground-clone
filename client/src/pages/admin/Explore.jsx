@@ -7,9 +7,11 @@ import { get } from '../../lib/api.js';
 import { SUBJECTS, GRADES } from '../../lib/constants.js';
 import { subjectLabel, gradeLabel } from '../../i18n/index.js';
 import { Empty, QuizThumb, Select } from '../../components/ui.jsx';
+import { isFlashcards, useItemCount } from '../../components/flashcards/FlashCard.jsx';
 
 export default function Explore() {
   const { t } = useTranslation('explore');
+  const itemCount = useItemCount();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get('q') || '');
   const [subject, setSubject] = useState(params.get('subject'));
@@ -47,10 +49,10 @@ export default function Explore() {
                 {qz.cover_image || qz.first_image ? <img src={qz.cover_image || qz.first_image} alt="" className="h-full w-full object-cover" /> : <QuizThumb quiz={qz} size={56} />}
               </div>
               <div className="p-3">
-                <div className="text-[11px] font-bold uppercase text-slate-400">{t('assessment')}</div>
+                <div className={`text-[11px] font-bold uppercase ${isFlashcards(qz) ? 'text-violet-500' : 'text-slate-400'}`}>{isFlashcards(qz) ? t('flashcards:kind') : t('assessment')}</div>
                 <div className="line-clamp-2 font-semibold">{qz.title}</div>
                 <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
-                  <span>{t('common:count.qs', { count: qz.question_count })} · {qz.grade ? gradeLabel(qz.grade) : subjectLabel(qz.subject)}</span>
+                  <span>{itemCount(qz)} · {qz.grade ? gradeLabel(qz.grade) : subjectLabel(qz.subject)}</span>
                   <span className="flex items-center gap-1"><Play className="h-3 w-3" />{t('plays', { count: qz.plays })}</span>
                 </div>
               </div>

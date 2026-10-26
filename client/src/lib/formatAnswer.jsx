@@ -13,6 +13,8 @@ export function FormatAnswer({ q, answer, dark = false }) {
     return <a href={a.url} target="_blank" rel="noreferrer"><img src={a.url} alt={t('drawing')} className="max-h-40 rounded border border-slate-200 bg-white" /></a>;
   };
   switch (q.type) {
+    case 'flashcard':
+      return <span>{t(`flashcards:answer.${answer}`, { defaultValue: String(answer) })}</span>;
     case 'mcq': case 'msq': case 'tf': case 'poll':
       return <span>{(Array.isArray(answer) ? answer : [answer]).map(optText).join(', ')}</span>;
     case 'reorder':

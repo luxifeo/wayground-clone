@@ -117,3 +117,6 @@ CREATE TABLE IF NOT EXISTS responses (
   UNIQUE (participant_id, question_id)
 );
 CREATE INDEX IF NOT EXISTS responses_session_idx ON responses(session_id);
+
+-- activity kind: quiz (assessment) | flashcards (questions of type 'flashcard')
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'quiz';

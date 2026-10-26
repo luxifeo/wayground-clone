@@ -36,5 +36,6 @@
   "audio": { "label": "Audio response", "desc": "Students record a spoken answer with their microphone." },
   "poll": { "label": "Poll", "desc": "Collect everyone's opinion on a list of options." },
   "wordcloud": { "label": "Word cloud", "desc": "Collect short text responses live in a word cloud." },
-  "discussion": { "label": "Discussion Board", "desc": "Students share ideas on a collaborative board in real time." }
+  "discussion": { "label": "Discussion Board", "desc": "Students share ideas on a collaborative board in real time." },
+  "flashcard": { "label": "Flashcard", "desc": "Term on the front, definition on the back." }
 }

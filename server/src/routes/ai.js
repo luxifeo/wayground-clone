@@ -599,3 +599,170 @@ aiRouter.post('/ai/quizzes/:id/images', requireAuth, wrap(async (req, res) => {
   }
   res.json({ quiz: await loadQuiz(quiz.id), illustrated: n });
 }));
+
+// ---------------------------------------------------------------- flashcards
+
+const CARD_SYSTEM = 'You are an expert teacher who writes clear, accurate study flashcards. You always answer with valid JSON only, no markdown, no commentary.';
+const CARD_SCHEMA = `Each flashcard is {"front":"term, word, concept or short question","back":"definition, meaning or answer"}.
+Keep the front short (a few words). The back is one or two short sentences a student can recall. One fact per card, no duplicates.`;
+const MAX_CARDS = 50;
+
+/** {front, back} from the model -> flashcard question (null when a side is empty). */
+function toCard(raw) {
+  const front = String(raw?.front ?? raw?.term ?? '').trim();
+  const back = String(raw?.back ?? raw?.definition ?? '').trim();
+  if (!front || !back) return null;
+  return { type: 'flashcard', text: front.slice(0, 500), extra: { back: back.slice(0, 1000) }, points: 1, time_limit: 30 };
+}
+
+const cardOf = (q) => ({ front: q.text, back: q.extra?.back || '' });
+
+/**
+ * Pasted "term - definition" lines become cards without the model.
+ * Every non-empty line needs a separator (tab, " - ", " – ", ": ", " = "), and there must be at least 2 lines.
+ */
+export function parseCardLines(text) {
+  const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length < 2) return null;
+  const cards = [];
+  for (const line of lines) {
+    const m = line.match(/^(.+?)(?:\t+|\s+[-–—=]\s+|\s*:\s+)(.+)$/);
+    if (!m) return null;
+    cards.push(toCard({ front: m[1], back: m[2] }));
+  }
+  return cards.every(Boolean) ? cards.slice(0, MAX_CARDS) : null;
+}
+
+async function myCards(req, res) {
+  const quiz = await loadQuiz(req.params.id);
+  if (!quiz || quiz.owner_id !== req.user.id) { res.status(404).json({ error: 'Quiz not found' }); return null; }
+  if (quiz.kind !== 'flashcards') { res.status(400).json({ error: 'Not a flashcard set' }); return null; }
+  return quiz;
+}
+
+/** Create a flashcard set (or add to quizId) from pasted text, a topic, files or a link. */
+aiRouter.post('/ai/flashcards', requireAuth, keepContext(upload.array('files', 10)), wrap(async (req, res) => {
+  const b = req.body || {};
+  const auto = !b.count || b.count === 'auto';
+  const count = auto ? null : Math.min(MAX_CARDS, Math.max(1, parseInt(b.count, 10) || 15));
+  const language = b.language || 'English';
+  const topic = String(b.topic || '').trim();
+  const pasted = String(b.text || '').trim();
+  const { text, images } = await extractSources(req.files, b.url);
+  if (!topic && !pasted && !text && !images.length) return res.status(400).json({ error: 'Enter a topic, paste text, upload a file or add a link' });
+
+  let cards = !topic && !text && !images.length ? parseCardLines(pasted) : null;
+  let out = {};
+  const parsed = !!cards;
+  if (!cards) {
+    const prompt = [
+      count ? `Create exactly ${count} flashcards.` : 'Create a set of flashcards that covers the key terms and facts (usually 10 to 20 cards, fewer for a short source).',
+      topic && `Topic / instructions: ${topic}`,
+      pasted && `Use this pasted content. It may be a list of "term and definition" lines, a list of words (write the definitions yourself), or paragraphs (pick the key terms):\n"""\n${pasted.slice(0, MAX_TEXT)}\n"""`,
+      text && `Base the flashcards strictly on this source material:\n"""\n${text}\n"""`,
+      images.length ? 'Base the flashcards on the attached image(s): read any text, diagrams or worksheet content in them.' : '',
+      b.subject && `Subject: ${b.subject}.`,
+      b.grade && `Grade level: ${b.grade}.`,
+      `Write every card in ${language}.`,
+      CARD_SCHEMA,
+      'Respond with JSON: {"title":"short title for the set","subject":"one of Mathematics, English, Science, Social Studies, History, Geography, Computers, World Languages, Arts, Physics, Chemistry, Biology, Other","grade":"grade if known","cards":[...]}',
+    ].filter(Boolean).join('\n\n');
+    out = await chatJson({ purpose: 'flashcards', system: CARD_SYSTEM, prompt, images });
+    cards = (Array.isArray(out) ? out : out.cards || out.flashcards || []).map(toCard).filter(Boolean).slice(0, count || MAX_CARDS);
+  }
+  if (!cards.length) return res.status(502).json({ error: 'The AI did not return any usable flashcards. Try again.' });
+  const done = (quizId) => log.info('ai.flashcards', {
+    quiz: quizId, added: cards.length, parsed, topic: topic.slice(0, 200) || undefined,
+    files: (req.files || []).map((f) => f.originalname.slice(0, 120)), url: b.url || undefined,
+  }, req);
+
+  if (b.quizId) {
+    const quiz = await one("SELECT * FROM quizzes WHERE id=$1 AND owner_id=$2 AND kind='flashcards'", [b.quizId, req.user.id]);
+    if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
+    await tx((c) => insertQuestions(c, quiz.id, cards));
+    done(quiz.id);
+    return res.json({ quiz: await loadQuiz(quiz.id), added: cards.length });
+  }
+  const folderId = (await folderTarget(req.user.id, b.folderId)) || null;
+  const firstLine = (topic || pasted).split(/\r?\n/)[0];
+  const quizId = await tx(async (c) => {
+    const r = await c.query(
+      "INSERT INTO quizzes(owner_id,title,subject,grade,language,source,folder_id,kind) VALUES($1,$2,$3,$4,$5,$6,$7,'flashcards') RETURNING id",
+      [req.user.id, String(out.title || (parsed ? '' : firstLine) || 'Untitled Flashcards').slice(0, 64), b.subject || out.subject || null,
+        b.grade || out.grade || null, language, (req.files?.length || b.url) ? 'ai-upload' : 'ai-prompt', folderId]);
+    await insertQuestions(c, r.rows[0].id, cards, 0);
+    return r.rows[0].id;
+  });
+  done(quizId);
+  res.json({ quiz: await loadQuiz(quizId), added: cards.length });
+}));
+
+/** Add cards on the same subject as the set (or like cardIds, inserted after the first of them). */
+aiRouter.post('/ai/flashcards/:id/similar', requireAuth, wrap(async (req, res) => {
+  const quiz = await myCards(req, res); if (!quiz) return;
+  const ids = (req.body.cardIds || []).map(Number);
+  const base = ids.length ? quiz.questions.filter((q) => ids.includes(q.id)) : quiz.questions;
+  if (!base.length) return res.status(400).json({ error: 'Add at least one flashcard' });
+  const count = Math.min(20, Math.max(1, parseInt(req.body.count, 10) || (ids.length ? base.length : 5)));
+  const prompt = [
+    `Flashcards of the set "${quiz.title}" (${quiz.subject || 'general'}, ${quiz.grade || 'any grade'}):`,
+    JSON.stringify(quiz.questions.slice(0, 40).map(cardOf)),
+    ids.length ? `Write ${count} NEW flashcards like these ones: ${JSON.stringify(base.map(cardOf))}` : `Write ${count} NEW flashcards on the same subject.`,
+    `Same style, level and language (${quiz.language || 'same as the cards'}). Do not repeat any existing card.`,
+    CARD_SCHEMA,
+    'Respond with JSON: {"cards":[...]}',
+  ].join('\n\n');
+  const out = await chatJson({ purpose: 'flashcards.similar', system: CARD_SYSTEM, prompt });
+  const cards = (out.cards || []).map(toCard).filter(Boolean).slice(0, count);
+  if (!cards.length) return res.status(502).json({ error: 'The AI did not return any usable flashcards. Try again.' });
+  let pos = null;
+  if (ids.length === 1) {
+    pos = base[0].position + 1;
+    await many('UPDATE questions SET position=position+$3 WHERE quiz_id=$1 AND position>=$2', [quiz.id, pos, cards.length]);
+  }
+  await tx((c) => insertQuestions(c, quiz.id, cards, pos));
+  log.info('ai.flashcards.similar', { quiz: quiz.id, from: ids.length ? ids : 'all', added: cards.length }, req);
+  res.json({ quiz: await loadQuiz(quiz.id), added: cards.length });
+}));
+
+/**
+ * Rewrite cards in place: action fix (grammar / spelling), translate (language), similar (replace with a new card)
+ * or custom (prompt). cardIds limits it to some cards.
+ */
+aiRouter.post('/ai/flashcards/:id/rewrite', requireAuth, wrap(async (req, res) => {
+  const quiz = await myCards(req, res); if (!quiz) return;
+  const ids = (req.body.cardIds || []).map(Number);
+  const targets = ids.length ? quiz.questions.filter((q) => ids.includes(q.id)) : quiz.questions;
+  if (!targets.length) return res.status(400).json({ error: 'Add at least one flashcard' });
+  const language = String(req.body.language || '').trim();
+  const custom = String(req.body.prompt || '').trim().slice(0, 1000);
+  const actions = {
+    fix: 'Fix grammar, spelling and punctuation, and any factual mistake. Keep the meaning, language and length.',
+    translate: `Translate both sides into ${language || 'English'}.`,
+    similar: 'Replace each card with a NEW card on a related fact of the same subject, at the same level and in the same language. Do not repeat any existing card.',
+    custom: `Change each card as asked: ${custom}`,
+  };
+  const action = actions[req.body.action] ? req.body.action : 'fix';
+  if (action === 'translate' && !language) return res.status(400).json({ error: 'Choose a language' });
+  const prompt = [
+    actions[action],
+    action === 'similar' && `Existing cards of the set: ${JSON.stringify(quiz.questions.slice(0, 40).map(cardOf))}`,
+    `Cards to rewrite: ${JSON.stringify(targets.map((q) => ({ id: q.id, ...cardOf(q) })))}`,
+    CARD_SCHEMA,
+    'Respond with JSON: {"cards":[{"id":<same id>,"front":"...","back":"..."}]}',
+  ].filter(Boolean).join('\n\n');
+  const out = await chatJson({ purpose: `flashcards.${action}`, system: CARD_SYSTEM, prompt });
+  let n = 0;
+  for (const c of out.cards || []) {
+    const q = targets.find((x) => x.id === Number(c.id));
+    const card = toCard(c);
+    if (!q || !card) continue;
+    await one('UPDATE questions SET text=$2, extra=$3 WHERE id=$1 RETURNING id', [q.id, card.text, JSON.stringify({ ...(q.extra || {}), back: card.extra.back })]);
+    n++;
+  }
+  if (!n) return res.status(502).json({ error: 'The AI did not return any usable flashcards. Try again.' });
+  if (action === 'translate' && !ids.length) await one('UPDATE quizzes SET language=$2 WHERE id=$1 RETURNING id', [quiz.id, language]);
+  await one('UPDATE quizzes SET updated_at=now() WHERE id=$1 RETURNING id', [quiz.id]);
+  log.info('ai.flashcards.rewrite', { quiz: quiz.id, action, language: language || undefined, cards: ids.length ? ids : 'all', updated: n }, req);
+  res.json({ quiz: await loadQuiz(quiz.id), updated: n });
+}));
