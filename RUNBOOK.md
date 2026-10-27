@@ -134,7 +134,9 @@ Các trường chung: `time`, `level`, `event`, `req` (mã request, trùng heade
 | `upload` | Giáo viên hoặc học sinh tải file lên | `file`, `type`, `size`, `name`, `session` |
 | `session.create`, `session.delete` | Tạo, xoá phiên | `session`, `code`, `quiz`, `kind` |
 | `session.join` | Học sinh vào phiên | `session`, `player`, `name`, `attempt`, `tok` |
-| `player.kick`, `player.disconnect`, `player.delete` | Giáo viên loại học sinh | `session`, `player` |
+| `player.answer` | Học sinh nộp một câu | `session`, `player`, `question`, `type`, `status`, `fraction`, `score`, `total` (tổng điểm sau câu này), `timeMs` |
+| `player.kick`, `player.disconnect` | Giáo viên loại học sinh | `session`, `player` |
+| `player.delete` | Giáo viên xoá học sinh cùng toàn bộ bài làm (không khôi phục được) | `session`, `player`, `name`, `score`, `attempt`, `finished`, `answered`, `correct`, `partial`, `incorrect`, `skipped`, `ungraded` |
 | `ai.generate`, `ai.reading.start`, `ai.reading.done`, `ai.reading.failed`, `ai.failed` | Tạo quiz bằng AI | `quiz`, `added`, `illustrated`, `files`, `ms` |
 | `llm.chat`, `llm.chat.failed` | Mỗi lần gọi model | `llm` (mã lần gọi), `purpose`, `attempt`, `model`, `ms`, `images`, `promptChars`, `replyChars`, `tokensIn`, `tokensOut`, `finish` |
 | `llm.json.failed` | Model trả lời không phải JSON (server thử lại 1 lần) | `llm`, `purpose`, `attempt`, `err` |
@@ -200,5 +202,6 @@ npm run logs -- --llm --user 3 --json --last 0 > .temp/llm-user3.jsonl
 | Bật máy xong app không lên | `npm run autostart:status` để xem `LastResult` của 2 tác vụ; `npm run app:logs` để xem log của lần chạy nền. Trong lúc chờ, `npm run app:start` để bật tay. |
 | PostgreSQL không lên | `npm run db:status`, xem `database/Data/log.txt`. |
 | URL public không vào được nhưng `localhost:4000` vẫn chạy | `"C:\Program Files\Tailscale\tailscale.exe" funnel status`. Nếu mất cấu hình, bật lại bằng `tailscale funnel --bg 4000` (cú pháp của các bản Tailscale mới; kiểm tra lại bằng `tailscale funnel --help` nếu lệnh lỗi). Cảnh báo "Failed to set the network category to private" hiện chưa làm Funnel ngừng hoạt động. |
+| Máy ngoài không vào được nhưng `app:status` báo `Public: ok` | Trên máy này, hostname trỏ về IP tailnet nên phép kiểm tra không đi qua relay Funnel. Kiểm tra qua từng IP relay, rồi bật lại Funnel hoặc restart dịch vụ Tailscale: xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-10-27). |
 | Tính năng AI báo không kết nối được model | Kiểm tra server LLM đang chạy và `LLM_BASE_URL` trong `.env`, rồi restart app. |
 | Người dùng vẫn thấy giao diện cũ | Ctrl+F5 để tải lại không dùng cache. |

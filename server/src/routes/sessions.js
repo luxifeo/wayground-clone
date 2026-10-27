@@ -278,10 +278,18 @@ sessionRouter.post('/sessions/:id/participants/:pid/disconnect', requireAuth, as
 /** Remove a player and all their answers from the session. */
 sessionRouter.delete('/sessions/:id/participants/:pid', requireAuth, async (req, res) => {
   const s = await ownSession(req, res); if (!s) return;
+  // the results are gone after the delete, so the log keeps what the player had
+  const sum = await one(
+    `SELECT p.score, p.attempt, p.finished_at IS NOT NULL AS finished, count(r.id)::int AS answered,
+            count(*) FILTER (WHERE r.status='correct')::int AS correct, count(*) FILTER (WHERE r.status='partial')::int AS partial,
+            count(*) FILTER (WHERE r.status='incorrect')::int AS incorrect, count(*) FILTER (WHERE r.status='skipped')::int AS skipped,
+            count(*) FILTER (WHERE r.status='ungraded')::int AS ungraded
+       FROM participants p LEFT JOIN responses r ON r.participant_id=p.id WHERE p.id=$1 AND p.session_id=$2 GROUP BY p.id`,
+    [req.params.pid, s.id]);
   const p = await one('DELETE FROM participants WHERE id=$1 AND session_id=$2 RETURNING id, name', [req.params.pid, s.id]);
   if (!p) return res.status(404).json({ error: 'Participant not found' });
   dropPlayer(p.id);
-  log.info('player.delete', { session: s.id, player: p.id, name: p.name }, req);
+  log.info('player.delete', { session: s.id, player: p.id, name: p.name, ...sum }, req);
   broadcast(s.id, { players: true });
   res.json(await hostState(s.id));
 });
@@ -477,6 +485,7 @@ sessionRouter.post('/play/:token/answer', async (req, res) => {
   const upd = await one(
     'UPDATE participants SET score=score+$2, streak=$3, max_streak=greatest(max_streak,$3) WHERE id=$1 RETURNING score, streak',
     [p.id, score, streak]);
+  log.info('player.answer', { session: s.id, player: p.id, question: q.id, type: q.type, status, fraction, score, total: upd.score, timeMs }, req);
 
   const count = await one('SELECT count(*)::int AS n FROM responses WHERE participant_id=$1', [p.id]);
   if (s.pace === 'student' && count.n >= s.quiz_snapshot.questions.length) {
