@@ -22,6 +22,7 @@
   "instructionsExample": "Optional instructions, e.g. “focus on chapter 2 vocabulary”",
   "instructions": "Optional instructions",
   "types": "Question types",
+  "openNeedsGrading": "Open-ended answers are not graded automatically. After the session, grade them in the report: by hand or with AI grading.",
   "count": "Questions",
   "grade": "Grade",
   "any": "Any",

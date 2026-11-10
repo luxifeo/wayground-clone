@@ -393,6 +393,12 @@ export default function ReadingCreate() {
                   );
                 })}
               </div>
+              {opts.types.includes('open') && (
+                <div className="mt-2 flex gap-2 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800">
+                  <TriangleAlert className="h-4 w-4 shrink-0" />
+                  <span>{t('ai:openNeedsGrading')}</span>
+                </div>
+              )}
             </Row>
             <Row stack label={t('prefs.words')} help={t('prefs.wordsHelp')}>
               <input className="input" value={opts.words} onChange={(e) => set({ words: e.target.value })} placeholder={t('prefs.wordsPlaceholder')} />

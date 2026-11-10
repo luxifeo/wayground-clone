@@ -22,6 +22,7 @@
   "instructionsExample": "Hướng dẫn thêm (không bắt buộc), ví dụ: “tập trung vào từ vựng chương 2”",
   "instructions": "Hướng dẫn thêm (không bắt buộc)",
   "types": "Loại câu hỏi",
+  "openNeedsGrading": "Câu trả lời mở không được chấm tự động. Sau buổi học, hãy chấm trong trang báo cáo: chấm tay hoặc bấm chấm bằng AI.",
   "count": "Số câu hỏi",
   "grade": "Khối lớp",
   "any": "Bất kỳ",

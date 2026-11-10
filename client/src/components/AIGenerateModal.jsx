@@ -156,6 +156,12 @@ export default function AIGenerateModal({ open, onClose, initialMode = 'prompt',
                 );
               })}
             </div>
+            {types.includes('open') && (
+              <div className="mt-2 flex gap-2 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>{t('openNeedsGrading')}</span>
+              </div>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <div><div className="label">{t('count')}</div><input type="number" min={1} max={30} className="input" value={count} onChange={(e) => setCount(e.target.value)} /></div>
