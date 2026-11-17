@@ -79,8 +79,10 @@ sessionRouter.post('/sessions', requireAuth, async (req, res) => {
     : GAME_TYPES.includes(b.gameType) && b.gameType !== 'flashcards' ? b.gameType : 'classic';
   // adventures are always student paced: everyone walks their own map
   const pace = kind === 'live' && b.pace === 'teacher' && gameType !== 'adventure' ? 'teacher' : 'student';
-  const settings = { ...DEFAULT_SETTINGS, ...(b.settings || {}) };
-  if (!SCORING_MODES.includes(settings.scoring)) settings.scoring = 'classic';
+  // reading tests count 1 point per correct question unless the teacher picks otherwise
+  const scoring = quiz.source === 'ai-reading' ? 'perQuestion' : 'classic';
+  const settings = { ...DEFAULT_SETTINGS, scoring, ...(b.settings || {}) };
+  if (!SCORING_MODES.includes(settings.scoring)) settings.scoring = scoring;
   if (gameType === 'test') { settings.leaderboard = false; settings.memes = false; settings.showAnswers = settings.showAnswers === 'on' ? 'off' : settings.showAnswers; }
   if (gameType === 'adventure') {
     settings.adventure = cleanAdventure(b.settings?.adventure);

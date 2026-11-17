@@ -46,7 +46,13 @@ export default function StartSession() {
   const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setS({ ...s, [k]: v });
 
-  useEffect(() => { get(`/quizzes/${id}`).then((d) => { setQuiz(d.quiz); setTitle(d.quiz.title); }); }, [id]);
+  useEffect(() => {
+    get(`/quizzes/${id}`).then((d) => {
+      setQuiz(d.quiz); setTitle(d.quiz.title);
+      // reading tests count 1 point per correct question by default (the server does the same)
+      if (d.quiz.source === 'ai-reading') setS((cur) => ({ ...cur, scoring: 'perQuestion' }));
+    });
+  }, [id]);
 
   const start = async () => {
     setBusy(true);
