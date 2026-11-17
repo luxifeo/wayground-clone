@@ -15,7 +15,7 @@ import { gradeLabel, languageLabel, subjectLabel } from '../../i18n/index.js';
 import { isPdf, pdfToImages } from '../../lib/pdfPages.js';
 import { openPreview } from './QuizEditor.jsx';
 
-const FALLBACK_CONFIG = { cropRounds: 3, maxCropRounds: 5, maxFiles: 6 };
+const FALLBACK_CONFIG = { cropRounds: 3, maxCropRounds: 5, maxFiles: 30 };
 const MAX_MB = 15;
 const ACCEPT = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_PDF_MB = 50;
@@ -99,7 +99,9 @@ function FigureCard({ f, t }) {
     <figure className="w-40 shrink-0 rounded-xl border border-slate-200 bg-white p-2 shadow-card sm:w-48">
       {f.url
         ? <ZoomImage src={f.url} alt={f.what || ''} wrapClassName="w-full" className="h-28 w-full rounded-lg bg-slate-50 object-contain" />
-        : <div className="grid h-28 place-items-center rounded-lg bg-slate-50 text-xs text-slate-400"><span className="flex items-center gap-1.5"><Spinner className="h-3.5 w-3.5" />{t('progress.cropping')}</span></div>}
+        : f.failed
+          ? <div className="grid h-28 place-items-center rounded-lg bg-amber-50 px-2 text-center text-xs text-amber-700"><span className="flex items-center gap-1.5"><TriangleAlert className="h-3.5 w-3.5 shrink-0" />{t('progress.cropFailed')}</span></div>
+          : <div className="grid h-28 place-items-center rounded-lg bg-slate-50 text-xs text-slate-400"><span className="flex items-center gap-1.5"><Spinner className="h-3.5 w-3.5" />{t('progress.cropping')}</span></div>}
       {f.what && <figcaption className="mt-1.5 line-clamp-2 text-xs font-semibold text-slate-700" title={f.what}>{f.what}</figcaption>}
       {f.page != null && <div className="text-[11px] text-slate-400">{t('progress.page', { n: f.page })}</div>}
       {rounds.length > 0 && (

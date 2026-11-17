@@ -91,6 +91,7 @@
     "figuresWaiting": "Pictures cut from the page will appear here",
     "figuresNone": "No pictures were cut from the page",
     "cropping": "Cropping…",
+    "cropFailed": "Could not cut this picture",
     "page": "Page {{n}}",
     "rounds_one": "{{count}} review round",
     "rounds_other": "{{count}} review rounds",

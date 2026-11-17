@@ -12,7 +12,8 @@ import {
 } from '../reading.js';
 
 export const readingRouter = Router();
-const MAX_FILES = 6;
+// images (or PDF pages) per reading test; a cap stays because the files are held in memory
+const MAX_FILES = Math.max(1, parseInt(process.env.READING_MAX_FILES ?? '30', 10) || 30);
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 15 * 1024 * 1024, files: MAX_FILES },
@@ -120,9 +121,15 @@ async function run(job, buffers, opts, userId) {
     await pool(allFigs, 3, async ({ page, pi, f }) => {
       const view = { id: `${pi + 1}-${f.id}`, page: pi + 1, what: f.what, url: null, rounds: [] };
       job.figures.push(view);
-      const out = await cropFigure(page, f, opts.cropRounds, (r) => view.rounds.push({ url: r.url, verdict: r.verdict }));
-      f.url = out.url;
-      view.url = out.url;
+      try {
+        const out = await cropFigure(page, f, opts.cropRounds, (r) => view.rounds.push({ url: r.url, verdict: r.verdict }));
+        f.url = out.url;
+        view.url = out.url;
+      } catch (e) {
+        // pool() swallows errors: without this the figure stays "Cropping…" forever and nothing is logged
+        log.warn('ai.reading.crop_failed', { job: job.id, figure: view.id, box: f.box, err: e.message });
+        view.failed = true;
+      }
     });
     const reviewed = job.figures.reduce((a, f) => a + f.rounds.length, 0);
     step(job, 'crop', 'done', say(job, `${allFigs.length} figure(s), ${reviewed} review round(s)`, `${allFigs.length} hình, ${reviewed} lượt soát`));

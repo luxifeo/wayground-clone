@@ -90,6 +90,7 @@
     "figuresWaiting": "Các hình cắt từ trang sẽ hiện ở đây",
     "figuresNone": "Không cắt được hình nào từ trang",
     "cropping": "Đang cắt ảnh…",
+    "cropFailed": "Không cắt được hình này",
     "page": "Trang {{n}}",
     "rounds_other": "{{count}} lượt soát",
     "round": "Lượt {{n}}",

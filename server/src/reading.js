@@ -68,9 +68,11 @@ async function contextView(page, box) {
   const o = toPixels(outer, page); const b = toPixels(box, page);
   const stroke = Math.max(2, Math.round(Math.max(o.width, o.height) / 250));
   const svg = `<svg width="${o.width}" height="${o.height}"><rect x="${b.left - o.left}" y="${b.top - o.top}" width="${b.width}" height="${b.height}" fill="none" stroke="#ff0000" stroke-width="${stroke}"/></svg>`;
-  const img = sharp(page.buf).extract(o).composite([{ input: Buffer.from(svg) }]);
+  // two pipelines: sharp always resizes before it composites, so in one pipeline an area larger than 1200px would
+  // be shrunk first and the full-size overlay would no longer fit ("Image to composite must have same dimensions")
+  const marked = await sharp(page.buf).extract(o).composite([{ input: Buffer.from(svg) }]).png().toBuffer();
   // keep it legible but small enough for the model
-  return img.resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 88 }).toBuffer();
+  return sharp(marked).resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 88 }).toBuffer();
 }
 
 // ------------------------------------------------------------ detect
@@ -81,7 +83,7 @@ export async function detectPage(page) {
     purpose: 'reading.detect',
     system: 'You analyse images of school material. You always answer with valid JSON only.',
     temperature: 0,
-    maxTokens: 1500,
+    maxTokens: 4000, // every figure is listed (no cap): a page of 11 figures took 813 tokens
     images: [page.sentUrl],
     prompt: `The image is ${page.width} x ${page.height} pixels in its original resolution.
 1. "kind": "worksheet" if it is a worksheet, textbook or exam page, exercise sheet or printed text with tasks to do; "photo" if it is an ordinary picture (a scene, people, animals, objects, a drawing) without exercises; "other" if it is blank or unreadable.
@@ -92,7 +94,7 @@ export async function detectPage(page) {
 Respond: {"kind": "worksheet|photo|other", "language": "English", "subject": "...", "grade": "...", "title": "...", "summary": "one sentence about what it shows", "figures": [...]}`,
   });
   const kind = ['worksheet', 'photo', 'other'].includes(out.kind) ? out.kind : 'photo';
-  const figures = (Array.isArray(out.figures) ? out.figures : []).slice(0, 8)
+  const figures = (Array.isArray(out.figures) ? out.figures : [])
     .map((f, i) => ({ id: String(f.id || `f${i + 1}`), what: String(f.what || 'figure').slice(0, 160), exercise: f.exercise == null ? null : String(f.exercise), box: normBox(f.bbox, page) }))
     .filter((f) => f.box);
   return { ...out, kind, figures };
@@ -122,9 +124,10 @@ export async function cropFigure(page, fig, rounds, onRound = () => {}) {
   for (let r = 1; r <= rounds; r++) {
     const crop = await cropAt(page, box);
     const url = saveUpload(crop);
-    const ctx = await contextView(page, box);
     let v;
     try {
+      // inside the try: a failed context view ends the review like a failed model call, the crop is still kept
+      const ctx = await contextView(page, box);
       v = await chatJson({
         purpose: 'reading.crop',
         system: 'You inspect image crops. You always answer with valid JSON only.',

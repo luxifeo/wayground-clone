@@ -202,6 +202,8 @@ npm run logs -- --llm --user 3 --json --last 0 > .temp/llm-user3.jsonl
 | `start` báo cổng 4000 đang bận | `npm run app:stop` rồi `npm run app:start`. `stop` chỉ tắt tiến trình `node`; nếu chương trình khác chiếm cổng thì script cảnh báo và để nguyên. |
 | `app:stop` báo `Access is denied`, cổng 4000 vẫn bận | App do tác vụ `startup` (S4U) bật. Lấy PID: `(Get-NetTCPConnection -State Listen -LocalPort 4000).OwningProcess`, rồi trong PowerShell **Administrator**: `Stop-Process -Id <PID> -Force`. `Stop-ScheduledTask` chỉ tắt tiến trình cha, `node` vẫn chạy. Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-12). |
 | App không kết nối được DB (lỗi kết nối, timeout) | DB nằm ở máy chủ xa: kiểm tra máy chủ đó và mạng, `DATABASE_URL` trong `.env`. Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-12). |
+| Tạo reading test: hình kẹt "Cropping…" dù job đã xong, hoặc hiện "Could not cut this picture" | `npm run logs -- --event "ai.reading.crop_failed"` để xem lỗi. Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-17). |
+| Log có `llm.chat.failed` với `status: 400`, body `"Bad request"` không rõ lý do | Xem trường `images`: model hiện tại chỉ nhận tối đa 4 ảnh mỗi request. Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-17, HTTP 400). |
 | `start` chờ hết 5 phút | Đọc lỗi trong cửa sổ `npm run start`: lỗi build client, lỗi kết nối DB… |
 | Bật máy xong app không lên | `npm run autostart:status` để xem `LastResult` của 2 tác vụ; `npm run app:logs` để xem log của lần chạy nền. Trong lúc chờ, `npm run app:start` để bật tay. |
 | PostgreSQL không lên | `npm run db:status`, xem `database/Data/log.txt`. |

@@ -18,6 +18,25 @@ Mẫu một mục:
 
 ---
 
+## 2026-11-17: Model trả HTTP 400 "Bad request" khi gửi từ 5 ảnh trở lên
+
+- **Triệu chứng:** `llm.chat.failed`, `status: 400`, body `{"code":400,"subcode":400000,"message":"Bad request","description":"Bad Request"}`, không ghi lý do. Gặp ở `reading.worksheet` (lần gọi chung 6 trang, sau đó code quay về gọi từng trang) và ở `generate` (tạo quiz từ nhiều ảnh).
+- **Nguyên nhân (đã xác nhận):** nhà cung cấp model đang cấu hình chỉ nhận tối đa 4 ảnh mỗi request. Trong toàn bộ log server: request có 0-4 ảnh không lần nào lỗi; request có 5 ảnh (2 lần) và 6 ảnh (4 lần) đều lỗi 400. Gửi thử một request tối thiểu (ảnh trắng 64px, prompt 1 câu, `max_tokens: 10`): 1 và 4 ảnh trả 200, 5 và 6 ảnh trả 400. Vậy lỗi không do độ dài prompt hay `maxTokens`.
+- **Ảnh hưởng:** worksheet trên 4 trang không bao giờ đi được lần gọi chung, nên các trang sau không thấy đoạn văn ở trang 1. `/ai/generate` và `/ai/flashcards` nhận tới 10 file, nhưng từ 5 ảnh trở lên sẽ lỗi.
+- **Chưa sửa.** Giới hạn này có thể đổi nếu đổi model hoặc nhà cung cấp; kiểm tra lại bằng một request tối thiểu như trên.
+
+## 2026-11-17: Reading test: hình lớn kẹt ở "Cropping…" mãi
+
+- **Triệu chứng:** job tạo reading test 6 ảnh xong hết, nhưng 2 hình (ảnh gia đình chiếm gần nửa trang, ở trang 1 và trang 6) vẫn hiện "Cropping…" và không có lượt soát nào. Log `ai.reading.done` ghi `figures: [null, …]`. Không có dòng lỗi nào trong log.
+- **Nguyên nhân (đã xác nhận bằng cách chạy lại với box của 2 hình đó):** `contextView` trong [server/src/reading.js](../server/src/reading.js) dùng một pipeline sharp `extract → composite(khung SVG) → resize(1200)`. Sharp luôn resize trước rồi mới composite, không theo thứ tự gọi. Khi vùng quanh hình lớn hơn 1200px, ảnh bị thu nhỏ trước, khung SVG kích thước gốc không còn vừa, sharp báo `Image to composite must have same dimensions or smaller`. Hình nhỏ không bị. Lỗi này nằm ngoài `try`, nên `cropFigure` throw, và `pool()` ([server/src/images.js](../server/src/images.js)) bắt lỗi bằng `.catch(() => null)` không log. Kết quả: `view.url` giữ `null`, client quay spinner mãi.
+- **Cách kiểm tra:** chạy `contextView` với box `[87,196,884,622]` trên trang 1429×1800. Trước khi sửa: lỗi trên. Sau khi sửa: ra ảnh 1200×1031, khung đỏ đúng vị trí.
+- **Đã đổi:**
+  - `contextView` chia thành 2 pipeline: extract + composite ra PNG, rồi resize.
+  - `contextView` nằm trong `try` của vòng soát: nếu lỗi, vòng soát dừng như khi model lỗi, hình vẫn được cắt theo box hiện có.
+  - Route bắt lỗi của `cropFigure`, ghi `ai.reading.crop_failed` (warn) và đặt `view.failed`; client hiện "Could not cut this picture" thay cho spinner.
+- **Cùng ngày, giới hạn số lượng (đã đổi):** trước đây mỗi trang chỉ giữ 8 hình đầu (`.slice(0, 8)` trong `detectPage`); trang 2 của job này có 11 hình nên mất 3. Đã bỏ giới hạn này và nâng `maxTokens` của bước detect lên 4000 (trang 11 hình dùng 813 token). Mỗi bài cũng chỉ nhận 6 ảnh, nên PDF 7 trang bị cắt còn 6. Giới hạn này giờ là `READING_MAX_FILES` (mặc định 30). Vẫn giữ một mức trần vì multer giữ file trong bộ nhớ. Suy đoán, chưa thử: nhiều trang hơn thì lần gọi chung cho cả worksheet dễ lỗi hơn (6 trang đã trả HTTP 400), và code sẽ quay về gọi từng trang.
+- **Bài học:** `pool()` nuốt lỗi im lặng. Khi một bước dùng `pool()` cho kết quả `null`, tự bắt lỗi trong callback và log ra.
+
 ## 2026-11-16: Reading test từ worksheet nhiều trang: nhận PDF, đoạn văn dùng chung, bớt câu open-ended
 
 - **Triệu chứng:** với một worksheet 3 trang (trang 1 là đoạn văn, trang 2-3 là Part B/C/D hỏi về đoạn văn đó): (1) không tải PDF lên được; (2) câu hỏi Part B/C/D không kèm đoạn văn; (3) Part B (dòng Keywords / Evidence / Answer) ra toàn câu open-ended, không chấm tự động được.
