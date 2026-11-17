@@ -116,7 +116,8 @@
       "caseSensitive": "Phân biệt hoa thường",
       "mathNote": "Học sinh nhập bằng bàn phím toán trên màn hình. Hỗ trợ + − × ÷ ^ √, dấu ngoặc, biến và π.",
       "contains": "Chấp nhận câu trả lời có chứa một trong các cụm này (thêm tối đa 6 từ hoặc gấp đôi độ dài cụm; bỏ qua dấu ' và một lỗi chính tả)",
-      "aiGrade": "Nhờ AI chấm theo ý nghĩa khi câu trả lời không khớp đáp án nào"
+      "aiGrade": "Nhờ AI chấm theo ý nghĩa khi câu trả lời không khớp đáp án nào",
+      "separators": "Chấp nhận / hoặc - giữa các từ, khi một ô trả lời cho nhiều chỗ trống (\"is/her\" = \"is her\")"
     },
     "open": {
       "notes": {

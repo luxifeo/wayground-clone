@@ -6,7 +6,7 @@ import { buildLayout, cwNormalize } from './crossword.js';
 //   msq        options [{id,text,image}]               answer [id,...]
 //   tf         options true/false                      answer [id]
 //   poll       options [{id,text,image}]               answer null                        (ungraded)
-//   fill       -                                       answer {accepted:[..]}             extra.caseSensitive
+//   fill       -                                       answer {accepted:[..]}             extra.caseSensitive, match, aiGrade, separators
 //   math       -                                       answer {accepted:[..]}             extra.exact (else equivalence)
 //   open       -                                       answer {sample}                    (ungraded)
 //   draw | wordcloud | audio | video | discussion      (ungraded)
@@ -174,8 +174,11 @@ export function grade(q, answer) {
       return setScore(q.answer, Array.isArray(answer) ? answer : [answer]);
     case 'fill': {
       const cs = !!q.extra?.caseSensitive;
-      const got = normTyped(answer, cs);
-      const acc = (q.answer?.accepted || []).map((a) => normTyped(a, cs)).filter(Boolean);
+      // extra.separators: "/" or "-" between the words of a several-gap answer count as a space ("is/her" = "is her"),
+      // on both sides, so a key with a hyphen ("twenty-one") still matches itself
+      const sep = q.extra?.separators ? (s) => String(s ?? '').replace(/\s*[/\-–—]+\s*/g, ' ') : (s) => s;
+      const got = normTyped(sep(answer), cs);
+      const acc = (q.answer?.accepted || []).map((a) => normTyped(sep(a), cs)).filter(Boolean);
       const ok = q.extra?.match === 'contains' ? containsCorrect(q, got, acc, cs) : acc.includes(got);
       return { status: ok ? 'correct' : 'incorrect', fraction: ok ? 1 : 0 };
     }
@@ -419,6 +422,7 @@ export function normalizeQuestion(input) {
       options = [];
       if (!(type === 'fill' && extra.match === 'contains')) delete extra.match;
       if (!(type === 'fill' && extra.aiGrade === true)) delete extra.aiGrade;
+      if (!(type === 'fill' && extra.separators === true)) delete extra.separators;
       break;
     }
     case 'open':

@@ -132,6 +132,8 @@ export function fromAI(raw) {
     const out = { ...base, answer: { accepted: (Array.isArray(acc) ? acc : [acc]).map(String) } };
     if (raw.match === 'contains') out.extra = { match: 'contains' };
     if (raw.aiGrade === true) out.extra = { ...out.extra, aiGrade: true };
+    // several gaps in one answer box: students separate the words with "/" or "-" as often as with a space
+    if (raw.separators === true || (String(base.text).match(/_{2,}/g) || []).length >= 2) out.extra = { ...out.extra, separators: true };
     return out;
   }
   if (type === 'hottext') {
@@ -182,6 +184,7 @@ function toAI(q) {
     out.accepted = q.answer?.accepted || [];
     if (q.extra?.match === 'contains') out.match = 'contains';
     if (q.extra?.aiGrade) out.aiGrade = true;
+    if (q.extra?.separators) out.separators = true;
   }
   if (q.type === 'hottext') {
     out.source = q.extra?.source || '';

@@ -141,6 +141,9 @@ export function FillBody({ q, set }) {
           <div className="flex items-center gap-2">
             <Toggle checked={!!q.extra?.aiGrade} onChange={(v) => { const { aiGrade: _a, ...rest } = q.extra || {}; set({ extra: v ? { ...rest, aiGrade: true } : rest }); }} />{t('bodies.fill.aiGrade')}
           </div>
+          <div className="flex items-center gap-2">
+            <Toggle checked={!!q.extra?.separators} onChange={(v) => { const { separators: _s, ...rest } = q.extra || {}; set({ extra: v ? { ...rest, separators: true } : rest }); }} />{t('bodies.fill.separators')}
+          </div>
         </div>
       )}
       {isMath && <Info2>{t('bodies.fill.mathNote')}</Info2>}

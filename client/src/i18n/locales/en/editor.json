@@ -118,7 +118,8 @@
       "caseSensitive": "Case sensitive",
       "mathNote": "Students type with an on-screen math keypad. Supports + − × ÷ ^ √, parentheses, variables and π.",
       "contains": "Accept answers that contain one of these phrases (up to 6 or 2× extra words; ignores apostrophes and one typo)",
-      "aiGrade": "Let AI grade answers that match none of these (by meaning)"
+      "aiGrade": "Let AI grade answers that match none of these (by meaning)",
+      "separators": "Accept / or - between words, for several gaps in one box (\"is/her\" = \"is her\")"
     },
     "open": {
       "notes": {
