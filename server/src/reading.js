@@ -174,29 +174,53 @@ const GAP_RULES = `How to turn exercise types into questions (always solve the e
 - Multiple choice / true-false / matching / ordering tasks -> "mcq", "tf", "match", "reorder".
 - Word-order tasks ("put the words in order") -> one "reorder" per sentence with "sentence" = the correct sentence (solve it; never copy the scrambled words).
 - A crossword -> ONE "crossword" question: "words" = every answer word with its printed clue (read the Across and Down clue lists; the answer is what the student must write, e.g. clue "Spain" -> answer "SPANISH" when the task asks for nationalities). Do not copy the printed grid; we build a new one.
-- A reading text with comprehension questions -> the passage "text" is the full reading text, then the questions about it.`;
+- A reading text with comprehension questions -> the passage "text" is the full reading text, then the questions about it.
+- A question to answer from the reading text with lines for keywords / evidence / answer (underline the keywords, find the evidence, write the answer) -> for each printed question, in this order:
+  1. "hottext": "text" = "Click the keywords in the question.", "source" = the printed question, "unit": "word", "correct" = its 2-4 key words (names, main verbs and nouns, time words; never question words, articles or auxiliaries) copied exactly from "source";
+  2. "fill" with "match": "contains": "text" = "<the question> Evidence: copy a short phrase from the text.", "accepted" = the 2-6 word core of the sentence in the reading text that proves the answer, exactly as in the text (add a variant without contractions);
+  3. "fill" with "match": "contains" and "aiGrade": true: "text" = "<the question> Answer: ____", "accepted" = the KEY PHRASES only, never whole sentences, no "because", no subject pronoun, every way a student may say it (e.g. "How does he travel there?" -> ["walk", "walks", "on foot"]; "Why does Ben stay in bed?" -> ["doesn't like getting up early", "does not like getting up early", "doesn't like to get up early"]).
+  Do NOT use "open" for these lines: the answers are in the text.
+- True / false statements that also ask for evidence -> one "tf" per statement, then one "fill" with "match": "contains" for its evidence, as above.
+- Use "open" only when the answer is the student's own opinion or free writing that the text does not contain.`;
 
-/** One passage per exercise of a worksheet page. */
-export async function convertWorksheet(page, figures, { language, grade, subject, schema }) {
-  const figList = figures.length
-    ? figures.map((f) => `- ${f.id}: ${f.what}${f.exercise ? ` (exercise ${f.exercise})` : ''}`).join('\n')
-    : '(none)';
+const figureKey = (pageNo, fig) => `${pageNo}-${fig.id}`;
+
+/**
+ * The exercises of the worksheet pages of one upload, in one request: a reading text printed on page 1 is often
+ * used by exercises on pages 2 and 3, which a request per page cannot see. Reading texts come back once in "texts"
+ * and exercises point at them with "textRef". Figure ids are "<page>-<id>".
+ */
+export async function convertWorksheet(pages, { language, grade, subject, schema }) {
+  const many = pages.length > 1;
+  const figList = pages.flatMap((p, pi) => p.figures.map((f) => `- ${figureKey(pi + 1, f)}: ${f.what}${many ? ` (image ${pi + 1})` : ''}${f.exercise ? ` (exercise ${f.exercise})` : ''}`));
   return chatJson({
     purpose: 'reading.worksheet',
     system: READING_SYSTEM,
     temperature: 0.2,
-    maxTokens: 8192,
-    images: [page.sentUrl],
-    prompt: `Convert this worksheet page into an online reading test with the SAME exercises, in the same order and the same language as the page (do not translate).
+    maxTokens: Math.min(16384, 8192 + 4096 * (pages.length - 1)),
+    images: pages.map((p) => p.sentUrl),
+    prompt: `Convert ${many ? `these ${pages.length} images (pages 1-${pages.length} of ONE worksheet, in order)` : 'this worksheet page'} into an online reading test with the SAME exercises, in the same order and the same language as the page (do not translate).
 ${language ? `Interface language for any text you add: ${language}.` : ''}${grade ? ` Grade: ${grade}.` : ''}${subject ? ` Subject: ${subject}.` : ''}
-For each exercise make one passage: {"title": exercise number + instruction exactly as printed, "text": the text to read for that exercise or "" when the questions hold all the text, "figure": id of the figure the exercise uses or null, "questions": [...]}.
-Figures cut from the page:
-${figList}
+Reading texts: put every text that students read (story, article, email, dialogue) ONCE in "texts": [{"id": "T1", "title": "its title as printed", "text": "the full text, paragraphs separated by \\n\\n"}].
+For each exercise make one passage: {"title": exercise number + instruction exactly as printed, "textRef": id of the reading text the exercise asks about (also when that text is printed on another page or in an earlier exercise) or null, "text": "" when textRef is set, otherwise the text to read for that exercise or "" when the questions hold all the text, "figure": id of the figure the exercise uses or null, "questions": [...]}.
+An exercise that only says to read the text (no questions) needs no passage; tips and worked examples are not exercises.
+Figures cut from the page${many ? 's' : ''}:
+${figList.join('\n') || '(none)'}
 ${GAP_RULES}
 Skip examples that are already completed on the page (e.g. the first gap filled in as an example).
 ${schema}
-Respond: {"title": "short test title", "subject": "...", "grade": "...", "language": "...", "passages": [...]}`,
+Respond: {"title": "short test title", "subject": "...", "grade": "...", "language": "...", "texts": [...], "passages": [...]}`,
   });
+}
+
+/** The figure a passage of convertWorksheet uses ("2-f1", or a bare "f1" when there is only one page). */
+export function worksheetFigure(pages, id) {
+  if (!id) return null;
+  for (const [pi, p] of pages.entries()) {
+    const f = p.figures.find((x) => figureKey(pi + 1, x) === String(id) || (pages.length === 1 && x.id === String(id)));
+    if (f) return f;
+  }
+  return null;
 }
 
 const GENRES = { nonfiction: 'non-fiction informational text', fiction: 'short story', poem: 'poem', dialogue: 'dialogue', news: 'news article', letter: 'letter or email' };

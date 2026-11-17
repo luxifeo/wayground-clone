@@ -61,7 +61,13 @@ export function QuestionBody({ q, showAnswers = true, compact = false, showPassa
       );
       break;
     case 'fill': case 'math':
-      body = showAnswers && <div className="text-sm"><span className="font-semibold text-emerald-700">✓ {(q.answer?.accepted || [])[0]}</span>{(q.answer?.accepted || []).length > 1 && <span className="text-slate-500"> · {t('card.alternatives', { list: (q.answer.accepted || []).slice(1).join(', ') })}</span>}</div>;
+      body = showAnswers && (
+        <div className="text-sm">
+          <span className="font-semibold text-emerald-700">✓ {ex.match === 'contains' ? t('card.contains', { answer: (q.answer?.accepted || [])[0] }) : (q.answer?.accepted || [])[0]}</span>
+          {(q.answer?.accepted || []).length > 1 && <span className="text-slate-500"> · {t('card.alternatives', { list: (q.answer.accepted || []).slice(1).join(', ') })}</span>}
+          {ex.aiGrade && <span className="ml-2 rounded bg-violet-100 px-1.5 py-0.5 text-xs font-semibold text-violet-700">{t('card.aiGrade')}</span>}
+        </div>
+      );
       break;
     case 'open':
       body = showAnswers && q.answer?.sample ? <div className="text-sm text-slate-500">{t('card.sampleAnswer', { text: q.answer.sample })}</div> : null;

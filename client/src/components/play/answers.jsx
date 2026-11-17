@@ -100,6 +100,7 @@ export function TextAnswer({ q, onSubmit, result, locked }) {
       {accepted && result.status !== 'correct' && (
         <div className="mt-3 rounded-xl bg-emerald-500 px-4 py-2 text-center font-game font-bold text-white">{t('answers.text.correctAnswer', { answer: accepted.join(' / ') })}</div>
       )}
+      {result?.feedback && <div className="mt-3 rounded-xl bg-white/15 px-4 py-2 text-center text-sm text-white">{result.feedback}</div>}
       {!result && <SubmitBar onClick={() => onSubmit(v.trim())} disabled={!v.trim() || locked} />}
     </div>
   );

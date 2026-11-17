@@ -23,6 +23,8 @@ export const BASE_SCHEMA = `Each question is a JSON object using ONE of these sh
 {"type":"msq","text":"question (more than one answer)","options":["A","B","C","D"],"correct":[indexes of ALL right options],"explanation":"why","time_limit":45}
 {"type":"tf","text":"statement","correct":true,"explanation":"why","time_limit":20}
 {"type":"fill","text":"sentence with a blank shown as ____","accepted":["answer","alternative spelling"],"explanation":"why","time_limit":45}
+{"type":"fill","text":"question; the student copies a phrase from the text","accepted":["shortest key phrase that must appear"],"match":"contains","explanation":"why","time_limit":60}
+{"type":"hottext","text":"instruction, e.g. Click the keywords in the question.","source":"the sentence or text the student clicks in","unit":"word","correct":["each word to select, exactly as in source"],"time_limit":45}
 {"type":"open","text":"open question","sample":"a model answer","time_limit":120}
 {"type":"poll","text":"opinion question","options":["A","B","C"],"time_limit":20}
 {"type":"reorder","text":"Put the words in the correct order to make a sentence.","sentence":"the correct sentence (3-8 words)","explanation":"why","time_limit":60}
@@ -34,7 +36,10 @@ export const BASE_SCHEMA = `Each question is a JSON object using ONE of these sh
 {"type":"math","text":"Simplify 2(x+3)","accepted":["2x+6"],"explanation":"why","time_limit":60}
 {"type":"crossword","text":"instruction","words":[{"answer":"word to write in the grid","clue":"clue shown to the student"}]}
 Indexes in "correct" are 0-based. Options must be short, plausible and only one correct for mcq.
-For word order give ONLY "sentence" (the correct sentence; we split and shuffle it). Use "items" only to order things that are not one sentence (steps, events, numbers), listed in the CORRECT order.`;
+For word order give ONLY "sentence" (the correct sentence; we split and shuffle it). Use "items" only to order things that are not one sentence (steps, events, numbers), listed in the CORRECT order.
+"match":"contains" marks a typed answer right when it holds one of the "accepted" phrases (a few extra words around it are fine); use it when the student copies words from the text. Keep each accepted phrase short (2-6 words) so different ways of copying still contain it.
+"aiGrade":true on a "fill" lets an AI judge the meaning of an answer that matches none of the "accepted" phrases; use it when students answer in their own words.
+For "hottext" use "unit":"sentence" to make the student pick whole sentences of "source" instead of words.`;
 
 const QUESTION_SCHEMA = `${BASE_SCHEMA}
 Every question also has "illustration": a picture that shows the situation of the question, described as
@@ -48,8 +53,14 @@ const TYPE_NAMES = {
   mcq: 'multiple choice', msq: 'multi-select', tf: 'true/false', fill: 'fill in the blank',
   open: 'open ended', poll: 'poll', reorder: 'reorder', match: 'match',
   dropdown: 'dropdown blanks', dragdrop: 'drag and drop blanks', categorize: 'categorize', math: 'math response',
-  crossword: 'crossword',
+  crossword: 'crossword', hottext: 'select words',
 };
+
+/** Same split as the editor's tokenizeHot (client/src/components/editor/bodies.jsx): unit ids u0, u1 ... */
+export const hotUnits = (source, unit) => (unit === 'sentence' ? source.split(/(?<=[.!?])\s+/) : source.split(/\s+/))
+  .filter(Boolean).map((t, i) => ({ id: `u${i}`, text: t }));
+const HOT_STOP = new Set(['a', 'an', 'the', 'in', 'on', 'at', 'to', 'of', 'for', 'with', 'by', 'from', 'and', 'or', 'do', 'does', 'did', 'is', 'are', 'was', 'were', 'his', 'her', 'their', 'its']);
+const hotKey = (s) => String(s).toLowerCase().replace(/[‘’ʼ`]/g, "'").replace(/[^\p{L}\p{N}']+/gu, ' ').trim();
 
 function rid() { return Math.random().toString(36).slice(2, 8); }
 
@@ -118,7 +129,29 @@ export function fromAI(raw) {
   }
   if (type === 'fill') {
     const acc = raw.accepted || raw.answers || raw.correct || [];
-    return { ...base, answer: { accepted: (Array.isArray(acc) ? acc : [acc]).map(String) } };
+    const out = { ...base, answer: { accepted: (Array.isArray(acc) ? acc : [acc]).map(String) } };
+    if (raw.match === 'contains') out.extra = { match: 'contains' };
+    if (raw.aiGrade === true) out.extra = { ...out.extra, aiGrade: true };
+    return out;
+  }
+  if (type === 'hottext') {
+    const unit = raw.unit === 'sentence' ? 'sentence' : 'word';
+    const source = String(raw.source || '').trim();
+    const options = hotUnits(source, unit);
+    const keys = options.map((u) => hotKey(u.text));
+    const picked = new Set();
+    // each wanted word/sentence selects the first unit with the same text that is not selected yet ("nine o'clock" -> 2 words)
+    const wanted = (Array.isArray(raw.correct) ? raw.correct : [raw.correct]).filter((x) => x != null).map(hotKey).filter(Boolean);
+    // keywords from a phrase ("washes the dishes") lose their function words; a lone function word stays
+    const words = wanted.flatMap((s) => s.split(' '));
+    const content = words.filter((w) => !HOT_STOP.has(w));
+    for (const w of unit === 'word' ? (content.length ? content : words) : wanted) {
+      const i = keys.findIndex((k, j) => !picked.has(j) && (k === w || (unit === 'sentence' && (k.includes(w) || w.includes(k)))));
+      if (i >= 0) picked.add(i);
+    }
+    return {
+      ...base, text: base.text || source, options, answer: [...picked].sort((a, b) => a - b).map((i) => options[i].id), extra: { source, unit },
+    };
   }
   if (type === 'open') return { ...base, answer: { sample: raw.sample || null } };
   if (type === 'reorder') {
@@ -145,7 +178,16 @@ function toAI(q) {
     if (q.type !== 'poll') out.correct = q.options.map((o, i) => ((q.answer || []).includes(o.id) ? i : -1)).filter((i) => i >= 0);
   }
   if (q.type === 'tf') out.correct = (q.answer || [])[0] === 'true';
-  if (q.type === 'fill') out.accepted = q.answer?.accepted || [];
+  if (q.type === 'fill') {
+    out.accepted = q.answer?.accepted || [];
+    if (q.extra?.match === 'contains') out.match = 'contains';
+    if (q.extra?.aiGrade) out.aiGrade = true;
+  }
+  if (q.type === 'hottext') {
+    out.source = q.extra?.source || '';
+    out.unit = q.extra?.unit || 'word';
+    out.correct = (q.options || []).filter((u) => (q.answer || []).includes(u.id)).map((u) => u.text);
+  }
   if (q.type === 'open') out.sample = q.answer?.sample || '';
   if (q.type === 'reorder') out.items = q.options.map((o) => o.text);
   if (q.type === 'match') out.pairs = q.options.map((p) => ({ left: p.left, right: p.right }));

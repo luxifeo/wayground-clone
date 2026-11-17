@@ -66,6 +66,61 @@ const normTyped = (s, cs) => {
   return v.replace(/[\s.!?,;:…]+$/, '') || v;
 };
 
+// fill with extra.match 'contains' ("copy a phrase from the text as evidence"): the answer must hold the key phrase as
+// whole words and may add at most max(6, 2 x phrase length) words around it, so pasting the whole passage does not
+// count. Apostrophes are ignored ("doesnt" = "doesn't") and a word of 5+ letters may have one typo ("erly" = "early").
+const words = (s) => s.replace(/'/g, '').replace(/[.!?,;:…"()]/g, ' ').split(/\s+/).filter(Boolean);
+const extraWords = (k) => Math.max(6, 2 * k);
+
+/** Is the edit distance between a and b at most 1 (one letter added, removed or changed)? */
+function oneEdit(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; let j = 0; let edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+}
+const sameWord = (got, key) => got === key || (key.length >= 5 && got.length >= 4 && oneEdit(got, key));
+
+export function containsPhrase(got, key) {
+  const g = words(got); const k = words(key);
+  if (!k.length || g.length > k.length + extraWords(k.length)) return false;
+  for (let i = 0; i + k.length <= g.length; i++) if (k.every((w, j) => sameWord(g[i + j], w))) return true;
+  return false;
+}
+
+// "Because ..." / "So ..." in front of a copied phrase does not change it
+const LEAD = new Set(['because', 'so', 'as', 'since']);
+const stripLead = (g) => { let i = 0; while (i < g.length - 1 && LEAD.has(g[i])) i++; return g.slice(i); };
+
+/** The answer is the key phrase itself (same typo tolerance), with nothing added. */
+export function samePhrase(got, key) {
+  const g = stripLead(words(got)); const k = words(key);
+  return g.length === k.length && k.every((w, j) => sameWord(g[j], w));
+}
+
+/** The answer is copied word for word from the text (same typo tolerance), so its extra words cannot change the meaning. */
+export function copiedFrom(got, text) {
+  const g = stripLead(words(got)); const t = words(text);
+  if (!g.length) return false;
+  for (let i = 0; i + g.length <= t.length; i++) if (g.every((w, j) => sameWord(w, t[i + j]))) return true;
+  return false;
+}
+
+/**
+ * "contains" grading. Extra words around the key phrase count only when the whole answer is copied from the
+ * question's reading text: "Lucy doesn't like getting up early" holds the key phrase but is wrong. Without a reading
+ * text extra words are accepted. A wrong result may still be overturned by the AI (extra.aiGrade).
+ */
+function containsCorrect(q, got, acc, cs) {
+  if (!acc.some((a) => containsPhrase(got, a))) return false;
+  const passage = String(q.extra?.passage || '');
+  return !passage.trim() || acc.some((a) => samePhrase(got, a)) || copiedFrom(got, normTyped(passage, cs));
+}
+
 const result = (hit, total, wrong = 0) => {
   if (total <= 0) return { status: 'ungraded', fraction: 0 };
   if (hit === total && wrong === 0) return { status: 'correct', fraction: 1 };
@@ -119,7 +174,9 @@ export function grade(q, answer) {
       return setScore(q.answer, Array.isArray(answer) ? answer : [answer]);
     case 'fill': {
       const cs = !!q.extra?.caseSensitive;
-      const ok = (q.answer?.accepted || []).map((a) => normTyped(a, cs)).includes(normTyped(answer, cs));
+      const got = normTyped(answer, cs);
+      const acc = (q.answer?.accepted || []).map((a) => normTyped(a, cs)).filter(Boolean);
+      const ok = q.extra?.match === 'contains' ? containsCorrect(q, got, acc, cs) : acc.includes(got);
       return { status: ok ? 'correct' : 'incorrect', fraction: ok ? 1 : 0 };
     }
     case 'math': {
@@ -360,6 +417,8 @@ export function normalizeQuestion(input) {
       const acc = Array.isArray(answer?.accepted) ? answer.accepted : (typeof answer === 'string' ? [answer] : []);
       answer = { accepted: acc.map(String).map((s) => s.trim()).filter(Boolean) };
       options = [];
+      if (!(type === 'fill' && extra.match === 'contains')) delete extra.match;
+      if (!(type === 'fill' && extra.aiGrade === true)) delete extra.aiGrade;
       break;
     }
     case 'open':

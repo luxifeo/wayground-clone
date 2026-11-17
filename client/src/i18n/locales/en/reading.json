@@ -6,17 +6,20 @@
   "upload": {
     "heading": "Pages or photos",
     "count": "{{n}} / {{max}} images",
-    "drop": "Drag & drop images here, or <b>browse</b>",
-    "dropActive": "Drop the images here",
+    "drop": "Drag & drop images or a PDF here, or <b>browse</b>",
+    "dropActive": "Drop the images or PDF here",
     "full": "Maximum number of images reached",
     "paste": "Or paste a screenshot with Ctrl+V",
-    "formats": "JPG, PNG or WebP · up to {{size}} MB each · up to {{max}} images",
+    "formats": "JPG, PNG, WebP or PDF · up to {{size}} MB per image · up to {{max}} pages",
     "remove": "Remove image",
     "addMore": "Add more",
     "tip": "A worksheet page becomes the same test; a normal photo becomes a story with questions.",
     "tooMany": "You can add up to {{max}} images",
-    "badType": "{{name}} is not a JPG, PNG or WebP image",
-    "tooBig": "{{name}} is larger than {{size}} MB"
+    "badType": "{{name}} is not a JPG, PNG, WebP image or a PDF",
+    "tooBig": "{{name}} is larger than {{size}} MB",
+    "converting": "Turning the PDF pages into images…",
+    "pdfTrimmed": "{{name}}: only the first {{n}} of {{total}} pages were added",
+    "pdfFailed": "{{name}} could not be opened as a PDF"
   },
   "prefs": {
     "heading": "Preferences",

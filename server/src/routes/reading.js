@@ -8,7 +8,7 @@ import { keepContext, log } from '../log.js';
 import { insertQuestions, loadQuiz } from './quizzes.js';
 import { BASE_SCHEMA, fromAI, valid } from './ai.js';
 import {
-  CROP_ROUNDS, MAX_CROP_ROUNDS, convertWorksheet, tidyPassage, createJob, cropFigure, detectPage, getJob, pool, preparePage, saveUpload, step, writeFromPhoto,
+  CROP_ROUNDS, MAX_CROP_ROUNDS, convertWorksheet, tidyPassage, createJob, cropFigure, detectPage, getJob, pool, preparePage, saveUpload, step, worksheetFigure, writeFromPhoto,
 } from '../reading.js';
 
 export const readingRouter = Router();
@@ -133,17 +133,32 @@ async function run(job, buffers, opts, userId) {
   if (!photos.length) step(job, 'write', 'skipped');
   step(job, 'questions', 'running');
   const schema = BASE_SCHEMA;
-  const results = await pool(pages, 2, async (p) => {
-    const n = pages.indexOf(p) + 1;
-    if (p.kind === 'worksheet') {
-      step(job, 'questions', 'running', say(job, `Converting the exercises on image ${n}…`, `Đang chuyển các bài tập ở ảnh ${n}…`));
-      return convertWorksheet(p, p.figures, { ...opts, schema });
+  // all worksheet pages of the upload are one task (a reading text on page 1 serves exercises on later pages),
+  // placed where its first page is; each photo is its own task
+  const sheets = pages.filter((p) => p.kind === 'worksheet');
+  const tasks = pages.flatMap((p) => (p.kind === 'photo' ? [{ pages: [p] }] : p === sheets[0] ? [{ pages: sheets, worksheet: true }] : []));
+  const nums = (ps) => ps.map((p) => pages.indexOf(p) + 1).join(', ');
+  const convert = async (ps) => {
+    step(job, 'questions', 'running', say(job, `Converting the exercises on image(s) ${nums(ps)}…`, `Đang chuyển các bài tập ở ảnh ${nums(ps)}…`));
+    return convertWorksheet(ps, { ...opts, schema });
+  };
+  const results = await pool(tasks, 2, async (tk) => {
+    if (tk.worksheet) {
+      // a combined request that fails (too long for the model) falls back to one request per page
+      const r = await convert(tk.pages).catch((e) => {
+        if (tk.pages.length === 1) throw e;
+        log.warn('ai.reading.combined_failed', { job: job.id, pages: tk.pages.length, err: e.message });
+        return null;
+      });
+      if (r || tk.pages.length === 1) return [{ pages: tk.pages, r }];
+      return pool(tk.pages, 2, async (p) => ({ pages: [p], r: await convert([p]) }));
     }
-    step(job, 'write', 'running', say(job, `Writing a passage about image ${n}…`, `Đang viết bài đọc cho ảnh ${n}…`));
+    const [p] = tk.pages;
+    step(job, 'write', 'running', say(job, `Writing a passage about image ${pages.indexOf(p) + 1}…`, `Đang viết bài đọc cho ảnh ${pages.indexOf(p) + 1}…`));
     // the photo itself illustrates its passage
     const small = await sharp(p.buf).resize({ width: 1400, height: 1400, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
     p.photoUrl = saveUpload(small);
-    return writeFromPhoto(p, { ...opts, language: opts.language || 'English', schema });
+    return [{ pages: [p], r: await writeFromPhoto(p, { ...opts, language: opts.language || 'English', schema }) }];
   });
   if (photos.length) step(job, 'write', 'done', say(job, `${photos.length} passage(s) written`, `Đã viết ${photos.length} bài đọc`));
 
@@ -151,28 +166,43 @@ async function run(job, buffers, opts, userId) {
   const list = [];
   let title = null; let subject = opts.subject; let grade = opts.grade; let language = opts.language;
   let pid = 0;
-  pages.forEach((p, i) => {
-    const r = results[i];
-    if (!r) return;
+  const parts = results.flatMap((x) => x || [null]);
+  for (const part of parts) {
+    const r = part?.r;
+    if (!r) continue;
+    const [p] = part.pages;
     title ||= r.title || p.meta?.title;
     subject ||= r.subject || p.meta?.subject || null;
     grade ||= r.grade || p.meta?.grade || null;
     language ||= r.language || p.meta?.language || null;
+    // reading texts shared by several exercises: one passageId, created when first used
+    const texts = new Map((Array.isArray(r.texts) ? r.texts : []).filter((t) => t?.id && String(t.text || '').trim()).map((t) => [String(t.id), t]));
+    const shared = new Map();
     for (const ps of (Array.isArray(r.passages) ? r.passages : []).map(tidyPassage)) {
-      pid += 1;
-      const fig = p.figures.find((f) => f.id === ps.figure) || null;
-      const extra = {
-        passageId: `p${pid}`, passageTitle: String(ps.title || '').slice(0, 300) || null,
-        passage: String(ps.text || '').trim(), passageImage: fig?.url || (p.kind === 'photo' ? p.photoUrl : null) || null,
-      };
+      const ref = texts.get(String(ps.textRef ?? ''));
+      let extra;
+      if (ref) {
+        if (!shared.has(ref)) {
+          pid += 1;
+          shared.set(ref, { passageId: `p${pid}`, passageTitle: String(ref.title || '').slice(0, 300) || null, passage: String(ref.text).trim(), passageImage: null });
+        }
+        extra = shared.get(ref);
+      } else {
+        pid += 1;
+        const fig = p.kind === 'worksheet' ? worksheetFigure(part.pages, ps.figure) : null;
+        extra = {
+          passageId: `p${pid}`, passageTitle: String(ps.title || '').slice(0, 300) || null,
+          passage: String(ps.text || '').trim(), passageImage: fig?.url || (p.kind === 'photo' ? p.photoUrl : null) || null,
+        };
+      }
       for (const raw of Array.isArray(ps.questions) ? ps.questions : []) {
         const q = fromAI(raw);
         q.extra = { ...(q.extra || {}), ...extra };
         if (valid(q)) list.push(q);
       }
     }
-  });
-  const failed = results.filter((r) => !r).length;
+  }
+  const failed = parts.filter((x) => !x?.r).length;
   if (!list.length) throw new Error('The AI did not return any usable questions. Try again.');
   step(job, 'questions', 'done', say(job, `${list.length} question(s) in ${pid} passage(s)`, `${list.length} câu hỏi trong ${pid} bài đọc`)
     + (failed ? say(job, ` · ${failed} image(s) failed`, ` · ${failed} ảnh bị lỗi`) : ''));

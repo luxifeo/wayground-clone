@@ -116,7 +116,9 @@
       "addAlt": "Add alternative",
       "equivalent": "Accept mathematically equivalent answers (e.g. <c>2(x+3)</c> = <c>2x+6</c>)",
       "caseSensitive": "Case sensitive",
-      "mathNote": "Students type with an on-screen math keypad. Supports + − × ÷ ^ √, parentheses, variables and π."
+      "mathNote": "Students type with an on-screen math keypad. Supports + − × ÷ ^ √, parentheses, variables and π.",
+      "contains": "Accept answers that contain one of these phrases (up to 6 or 2× extra words; ignores apostrophes and one typo)",
+      "aiGrade": "Let AI grade answers that match none of these (by meaning)"
     },
     "open": {
       "notes": {
@@ -235,6 +237,8 @@
     "alternatives": "Alternatives: {{list}}",
     "sampleAnswer": "Sample answer: {{text}}",
     "distractors": "Distractors: {{list}}",
-    "items": "Items: {{list}}"
+    "items": "Items: {{list}}",
+    "contains": "contains: {{answer}}",
+    "aiGrade": "AI graded"
   }
 }

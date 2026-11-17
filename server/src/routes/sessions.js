@@ -9,6 +9,7 @@ import {
   broadcast, hostState, playerState, loadSession, leaderboard, setQuestionTimer, clearQuestionTimer, dropPlayer, getIO, anonymize,
 } from '../realtime.js';
 import { log, tokenTag } from '../log.js';
+import { aiGradeTyped } from '../aiGrade.js';
 
 export const sessionRouter = Router();
 
@@ -470,14 +471,20 @@ sessionRouter.post('/play/:token/answer', async (req, res) => {
   const timerOn = s.pace === 'teacher' || !!s.settings.timer;
   if (timerOn) timeMs = Math.min(timeMs, q.time_limit * 1000);
 
-  const { status, fraction } = grade(q, req.body.answer);
+  let { status, fraction } = grade(q, req.body.answer);
+  // typed answers marked for AI grading: the model gets a say only when the rules found no match
+  let feedback = null; let ai = false;
+  if (q.type === 'fill' && q.extra?.aiGrade && status === 'incorrect') {
+    const g = await aiGradeTyped(q, req.body.answer, { language: s.quiz_snapshot.language });
+    if (g) { ({ status, fraction, feedback } = g); ai = true; }
+  }
   const ungraded = UNGRADED_TYPES.includes(q.type);
   const streak = ungraded ? p.streak : status === 'correct' ? p.streak + 1 : 0;
   const score = computeScore({ q, fraction, timeMs, timerOn, streak, gameType: s.game_type, scoring: s.settings.scoring });
   try {
     await query(
-      `INSERT INTO responses(session_id,participant_id,question_id,answer,status,fraction,score,time_ms) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [s.id, p.id, q.id, JSON.stringify(req.body.answer ?? null), status, fraction, score, timeMs]);
+      `INSERT INTO responses(session_id,participant_id,question_id,answer,status,fraction,score,time_ms,feedback) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [s.id, p.id, q.id, JSON.stringify(req.body.answer ?? null), status, fraction, score, timeMs, feedback]);
   } catch (e) {
     if (e.code === '23505') return res.status(409).json({ error: 'Already answered' });
     throw e;
@@ -485,7 +492,7 @@ sessionRouter.post('/play/:token/answer', async (req, res) => {
   const upd = await one(
     'UPDATE participants SET score=score+$2, streak=$3, max_streak=greatest(max_streak,$3) WHERE id=$1 RETURNING score, streak',
     [p.id, score, streak]);
-  log.info('player.answer', { session: s.id, player: p.id, question: q.id, type: q.type, status, fraction, score, total: upd.score, timeMs }, req);
+  log.info('player.answer', { session: s.id, player: p.id, question: q.id, type: q.type, status, fraction, score, total: upd.score, timeMs, ai: ai || undefined }, req);
 
   const count = await one('SELECT count(*)::int AS n FROM responses WHERE participant_id=$1', [p.id]);
   if (s.pace === 'student' && count.n >= s.quiz_snapshot.questions.length) {
@@ -507,6 +514,7 @@ sessionRouter.post('/play/:token/answer', async (req, res) => {
     rank: ranks.find((r) => r.id === p.id)?.rank || null, players: ranks.length,
     reveal: show === 'on' ? revealFor(q) : undefined,
     explanation: show === 'on' ? q.explanation : undefined,
+    feedback: show === 'on' ? feedback || undefined : undefined,
     validateOnly: show === 'validate',
     hidden: show === 'off',
   });

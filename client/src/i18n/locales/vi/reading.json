@@ -6,17 +6,20 @@
   "upload": {
     "heading": "Trang sách hoặc ảnh",
     "count": "{{n}} / {{max}} ảnh",
-    "drop": "Kéo thả ảnh vào đây, hoặc <b>chọn từ máy</b>",
-    "dropActive": "Thả ảnh vào đây",
+    "drop": "Kéo thả ảnh hoặc file PDF vào đây, hoặc <b>chọn từ máy</b>",
+    "dropActive": "Thả ảnh hoặc PDF vào đây",
     "full": "Đã đạt số ảnh tối đa",
     "paste": "Hoặc dán ảnh chụp màn hình bằng Ctrl+V",
-    "formats": "JPG, PNG hoặc WebP · tối đa {{size}} MB mỗi ảnh · tối đa {{max}} ảnh",
+    "formats": "JPG, PNG, WebP hoặc PDF · tối đa {{size}} MB mỗi ảnh · tối đa {{max}} trang",
     "remove": "Xoá ảnh",
     "addMore": "Thêm ảnh",
     "tip": "Ảnh phiếu bài tập sẽ thành bài thi giống hệt; ảnh thường sẽ thành một câu chuyện kèm câu hỏi.",
     "tooMany": "Bạn chỉ có thể thêm tối đa {{max}} ảnh",
-    "badType": "{{name}} không phải ảnh JPG, PNG hoặc WebP",
-    "tooBig": "{{name}} lớn hơn {{size}} MB"
+    "badType": "{{name}} không phải ảnh JPG, PNG, WebP hoặc file PDF",
+    "tooBig": "{{name}} lớn hơn {{size}} MB",
+    "converting": "Đang chuyển các trang PDF thành ảnh…",
+    "pdfTrimmed": "{{name}}: chỉ thêm {{n}} trang đầu (file có {{total}} trang)",
+    "pdfFailed": "Không mở được {{name}} dưới dạng PDF"
   },
   "prefs": {
     "heading": "Tuỳ chọn",

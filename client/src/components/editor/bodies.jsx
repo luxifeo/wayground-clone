@@ -131,8 +131,16 @@ export function FillBody({ q, set }) {
           <span><Trans ns="editor" i18nKey="bodies.fill.equivalent" components={{ c: <code className="rounded bg-black/30 px-1" /> }} /></span>
         </div>
       ) : (
-        <div className="flex items-center gap-2 text-sm text-white">
-          <Toggle checked={!!q.extra?.caseSensitive} onChange={(v) => set({ extra: { ...q.extra, caseSensitive: v } })} />{t('bodies.fill.caseSensitive')}
+        <div className="space-y-2 text-sm text-white">
+          <div className="flex items-center gap-2">
+            <Toggle checked={!!q.extra?.caseSensitive} onChange={(v) => set({ extra: { ...q.extra, caseSensitive: v } })} />{t('bodies.fill.caseSensitive')}
+          </div>
+          <div className="flex items-center gap-2">
+            <Toggle checked={q.extra?.match === 'contains'} onChange={(v) => { const { match: _m, ...rest } = q.extra || {}; set({ extra: v ? { ...rest, match: 'contains' } : rest }); }} />{t('bodies.fill.contains')}
+          </div>
+          <div className="flex items-center gap-2">
+            <Toggle checked={!!q.extra?.aiGrade} onChange={(v) => { const { aiGrade: _a, ...rest } = q.extra || {}; set({ extra: v ? { ...rest, aiGrade: true } : rest }); }} />{t('bodies.fill.aiGrade')}
+          </div>
         </div>
       )}
       {isMath && <Info2>{t('bodies.fill.mathNote')}</Info2>}

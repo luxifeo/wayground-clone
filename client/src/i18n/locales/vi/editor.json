@@ -114,7 +114,9 @@
       "addAlt": "Thêm đáp án thay thế",
       "equivalent": "Chấp nhận các đáp án tương đương về mặt toán học (ví dụ <c>2(x+3)</c> = <c>2x+6</c>)",
       "caseSensitive": "Phân biệt hoa thường",
-      "mathNote": "Học sinh nhập bằng bàn phím toán trên màn hình. Hỗ trợ + − × ÷ ^ √, dấu ngoặc, biến và π."
+      "mathNote": "Học sinh nhập bằng bàn phím toán trên màn hình. Hỗ trợ + − × ÷ ^ √, dấu ngoặc, biến và π.",
+      "contains": "Chấp nhận câu trả lời có chứa một trong các cụm này (thêm tối đa 6 từ hoặc gấp đôi độ dài cụm; bỏ qua dấu ' và một lỗi chính tả)",
+      "aiGrade": "Nhờ AI chấm theo ý nghĩa khi câu trả lời không khớp đáp án nào"
     },
     "open": {
       "notes": {
@@ -233,6 +235,8 @@
     "alternatives": "Đáp án thay thế: {{list}}",
     "sampleAnswer": "Đáp án mẫu: {{text}}",
     "distractors": "Đáp án gây nhiễu: {{list}}",
-    "items": "Các mục: {{list}}"
+    "items": "Các mục: {{list}}",
+    "contains": "chứa: {{answer}}",
+    "aiGrade": "AI chấm"
   }
 }

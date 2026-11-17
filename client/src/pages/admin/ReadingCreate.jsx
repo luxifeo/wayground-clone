@@ -12,11 +12,13 @@ import { Segmented, Select, Spinner, Toggle, useToast } from '../../components/u
 import { api, get } from '../../lib/api.js';
 import { GRADES, LANGUAGES, QTYPES, SUBJECTS, rid } from '../../lib/constants.js';
 import { gradeLabel, languageLabel, subjectLabel } from '../../i18n/index.js';
+import { isPdf, pdfToImages } from '../../lib/pdfPages.js';
 import { openPreview } from './QuizEditor.jsx';
 
 const FALLBACK_CONFIG = { cropRounds: 3, maxCropRounds: 5, maxFiles: 6 };
 const MAX_MB = 15;
 const ACCEPT = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_PDF_MB = 50;
 const MODES = [['auto', Wand2], ['worksheet', ScanText], ['photo', ImageIcon]];
 const GENRES = ['nonfiction', 'fiction', 'poem', 'dialogue', 'news', 'letter'];
 const PARAGRAPHS = [3, 4, 5, 6, 7];
@@ -130,6 +132,7 @@ export default function ReadingCreate() {
   const [photoOpen, setPhotoOpen] = useState(true);
   const [advOpen, setAdvOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [converting, setConverting] = useState(false);
   const [view, setView] = useState('form'); // form | progress
   const [job, setJob] = useState(null);
   const [jobId, setJobId] = useState(null);
@@ -165,7 +168,7 @@ export default function ReadingCreate() {
 
   useEffect(() => () => urlsRef.current.forEach((u) => URL.revokeObjectURL(u)), []);
 
-  const addFiles = (list) => {
+  const addImages = (list) => {
     const next = [...files];
     const errors = [];
     for (const f of Array.from(list || [])) {
@@ -181,8 +184,33 @@ export default function ReadingCreate() {
     if (next.length !== files.length) setFiles(next);
     if (errors.length) toast([...new Set(errors)].join(' · '), 'error');
   };
-  const addRef = useRef(addFiles);
-  addRef.current = addFiles;
+  const addRef = useRef(addImages);
+  addRef.current = addImages;
+
+  // a PDF becomes one image per page (rendered here), then joins the images like any other
+  const addFiles = async (list) => {
+    const incoming = Array.from(list || []);
+    if (!incoming.some(isPdf)) { addImages(incoming); return; }
+    setConverting(true);
+    const out = []; const errors = [];
+    try {
+      for (const f of incoming) {
+        if (!isPdf(f)) { out.push(f); continue; }
+        if (f.size > MAX_PDF_MB * 1024 * 1024) { errors.push(t('upload.tooBig', { name: f.name, size: MAX_PDF_MB })); continue; }
+        try {
+          const { files: pages, total } = await pdfToImages(f, cfg.maxFiles);
+          out.push(...pages);
+          if (total > pages.length) errors.push(t('upload.pdfTrimmed', { name: f.name, n: pages.length, total }));
+        } catch {
+          errors.push(t('upload.pdfFailed', { name: f.name }));
+        }
+      }
+    } finally {
+      setConverting(false);
+    }
+    addRef.current(out); // the latest render's list: files may have changed while rendering
+    if (errors.length) toast(errors.join(' · '), 'error');
+  };
 
   const removeFile = (fid) => {
     const f = files.find((x) => x.id === fid);
@@ -318,7 +346,8 @@ export default function ReadingCreate() {
           <div className="flex items-center gap-1.5 text-xs text-slate-500"><ClipboardPaste className="h-3.5 w-3.5" />{t('upload.paste')}</div>
           <div className="text-xs text-slate-400">{t('upload.formats', { size: MAX_MB, max: cfg.maxFiles })}</div>
         </div>
-        <input ref={inputRef} type="file" hidden multiple accept={ACCEPT.join(',')} onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
+        <input ref={inputRef} type="file" hidden multiple accept={[...ACCEPT, 'application/pdf', '.pdf'].join(',')} onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
+        {converting && <div className="mt-3 flex items-center gap-2 text-sm text-violet-700"><Spinner className="h-4 w-4" />{t('upload.converting')}</div>}
 
         {files.length > 0 && (
           <ul className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4">
@@ -423,7 +452,7 @@ export default function ReadingCreate() {
           </Group>
         )}
 
-        <button type="button" className="btn-primary mt-5 w-full py-3 text-base" disabled={!files.length} onClick={generate}>{t('generate')}</button>
+        <button type="button" className="btn-primary mt-5 w-full py-3 text-base" disabled={!files.length || converting} onClick={generate}>{t('generate')}</button>
         {!files.length && <p className="mt-2 text-center text-xs text-slate-500">{t('needFiles')}</p>}
       </aside>
     </div>

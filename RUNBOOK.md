@@ -20,7 +20,8 @@ Các lệnh `app:*` gọi [scripts/app.ps1](scripts/app.ps1).
 
 - `start` không làm gì nếu app đang chạy. Nếu chưa chạy, nó mở một **cửa sổ cmd riêng** chạy `npm run start`, rồi chờ `/api/health` trả lời (tối đa 5 phút).
 - Cửa sổ đó vẫn chạy sau khi script kết thúc. **Log của server hiện trong cửa sổ đó.** Đóng cửa sổ là tắt app.
-- Khi app được tự khởi động lúc bật máy, nó chạy nền, không có cửa sổ, và log ghi vào `logs/app.log`. `stop` / `restart` tắt được cả hai kiểu. Sau `restart`, app chạy lại ở kiểu cửa sổ.
+- Khi app được tự khởi động lúc bật máy, nó chạy nền, không có cửa sổ, và log ghi vào `logs/app.log`. Sau `restart`, app chạy lại ở kiểu cửa sổ.
+- `stop` / `restart` tắt được app chạy kiểu cửa sổ. App do tác vụ `startup` bật (phiên S4U) thì `stop` từ cửa sổ thường báo `Access is denied` và cổng 4000 vẫn bận: phải tắt bằng quyền admin, xem bảng [Xử lý sự cố](#xử-lý-sự-cố).
 
 ## Tự khởi động khi bật máy
 
@@ -47,7 +48,8 @@ npm run autostart:status      # xem trạng thái, lần chạy gần nhất (kh
 
 | Thành phần | Chi tiết |
 |---|---|
-| PostgreSQL portable | Cổng `5433`, chương trình ở `database/App/PgSQL`, dữ liệu ở `database/Data/data`, log ở `database/Data/log.txt`. `npm run start` tự bật nếu đang tắt. |
+| Database của app | Từ 2026-11-12, app dùng một máy chủ PostgreSQL 16 ở xa, cấu hình bằng `DATABASE_URL` trong `.env` ở gốc (đã gitignore; host và mật khẩu không ghi trong repo). Bỏ dòng đó thì app quay về DB local bên dưới. Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-12). |
+| PostgreSQL portable | Cổng `5433`, chương trình ở `database/App/PgSQL`, dữ liệu ở `database/Data/data`, log ở `database/Data/log.txt`. `npm run start` vẫn tự bật nếu đang tắt. Từ 2026-11-12, app không dùng DB này nữa; dữ liệu trong đó dừng ở thời điểm chuyển, giữ lại để quay về nếu cần. Script test, `createdb`/`dropdb` trong mục test vẫn dùng nó. |
 | App (API + giao diện) | Một server Express ở cổng `4000`, phục vụ cả `client/dist` (build sẵn). `npm run start` = bật DB → build client → chạy `node server/src/index.js`. |
 | Đường public | Tailscale Funnel của máy này → `http://127.0.0.1:4000`. URL không ghi trong repo (repo public): xem bằng `npm run app:status` hoặc `tailscale funnel status`, hoặc đặt `PUBLIC_URL=...` trong `.env` ở gốc (đã gitignore). Cấu hình Funnel được giữ qua các lần khởi động lại máy. |
 | AI (Gemma) | Endpoint kiểu OpenAI cấu hình trong `server/.env` hoặc `.env` ở gốc (`LLM_BASE_URL`, `LLM_MODEL`…). Kiểm tra: `GET /api/ai/status` (cần đăng nhập). |
@@ -198,6 +200,8 @@ npm run logs -- --llm --user 3 --json --last 0 > .temp/llm-user3.jsonl
 | Triệu chứng | Kiểm tra / cách xử lý |
 |---|---|
 | `start` báo cổng 4000 đang bận | `npm run app:stop` rồi `npm run app:start`. `stop` chỉ tắt tiến trình `node`; nếu chương trình khác chiếm cổng thì script cảnh báo và để nguyên. |
+| `app:stop` báo `Access is denied`, cổng 4000 vẫn bận | App do tác vụ `startup` (S4U) bật. Lấy PID: `(Get-NetTCPConnection -State Listen -LocalPort 4000).OwningProcess`, rồi trong PowerShell **Administrator**: `Stop-Process -Id <PID> -Force`. `Stop-ScheduledTask` chỉ tắt tiến trình cha, `node` vẫn chạy. Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-12). |
+| App không kết nối được DB (lỗi kết nối, timeout) | DB nằm ở máy chủ xa: kiểm tra máy chủ đó và mạng, `DATABASE_URL` trong `.env`. Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-12). |
 | `start` chờ hết 5 phút | Đọc lỗi trong cửa sổ `npm run start`: lỗi build client, lỗi kết nối DB… |
 | Bật máy xong app không lên | `npm run autostart:status` để xem `LastResult` của 2 tác vụ; `npm run app:logs` để xem log của lần chạy nền. Trong lúc chờ, `npm run app:start` để bật tay. |
 | PostgreSQL không lên | `npm run db:status`, xem `database/Data/log.txt`. |
