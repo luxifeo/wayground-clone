@@ -463,8 +463,29 @@ sessionRouter.post('/play/:token/answer', async (req, res) => {
   if (s.pace === 'teacher' && (s.phase !== 'question' || s.quiz_snapshot.questions[s.current_index]?.id !== q.id)) {
     return res.status(400).json({ error: 'Time is up for this question' });
   }
+  // what the player gets back for a recorded answer; also sent again when the same answer arrives twice
+  const show = s.pace === 'student' ? s.settings.showAnswers : 'on';
+  const reply = async ({ status, fraction, score, feedback }, totals) => {
+    const ranks = await leaderboard(s.id);
+    return {
+      status, fraction, score, totalScore: totals.score, streak: totals.streak,
+      rank: ranks.find((r) => r.id === p.id)?.rank || null, players: ranks.length,
+      reveal: show === 'on' ? revealFor(q) : undefined,
+      explanation: show === 'on' ? q.explanation : undefined,
+      feedback: show === 'on' ? feedback || undefined : undefined,
+      validateOnly: show === 'validate',
+      hidden: show === 'off',
+    };
+  };
+  // A resend (the first response was lost on the way, e.g. a 502 from the proxy) gets the recorded result with the
+  // 409, so the player can carry on. Still 409: Adventure relies on it to grade later tries with /check.
+  const already = async () => {
+    const r = await one('SELECT status, fraction, score, feedback FROM responses WHERE participant_id=$1 AND question_id=$2', [p.id, q.id]);
+    const now = await one('SELECT score, streak FROM participants WHERE id=$1', [p.id]);
+    return res.status(409).json({ error: 'Already answered', result: r && now ? await reply(r, now) : undefined });
+  };
   const prev = await one('SELECT id FROM responses WHERE participant_id=$1 AND question_id=$2', [p.id, q.id]);
-  if (prev) return res.status(409).json({ error: 'Already answered' });
+  if (prev) return already();
 
   let timeMs = Math.max(0, parseInt(req.body.timeMs, 10) || 0);
   if (s.pace === 'teacher' && s.question_started) timeMs = Date.now() - new Date(s.question_started).getTime();
@@ -486,7 +507,7 @@ sessionRouter.post('/play/:token/answer', async (req, res) => {
       `INSERT INTO responses(session_id,participant_id,question_id,answer,status,fraction,score,time_ms,feedback) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
       [s.id, p.id, q.id, JSON.stringify(req.body.answer ?? null), status, fraction, score, timeMs, feedback]);
   } catch (e) {
-    if (e.code === '23505') return res.status(409).json({ error: 'Already answered' });
+    if (e.code === '23505') return already();
     throw e;
   }
   const upd = await one(
@@ -507,17 +528,7 @@ sessionRouter.post('/play/:token/answer', async (req, res) => {
   }
   broadcast(s.id);
 
-  const show = s.pace === 'student' ? s.settings.showAnswers : 'on';
-  const ranks = await leaderboard(s.id);
-  res.json({
-    status, fraction, score, totalScore: upd.score, streak: upd.streak,
-    rank: ranks.find((r) => r.id === p.id)?.rank || null, players: ranks.length,
-    reveal: show === 'on' ? revealFor(q) : undefined,
-    explanation: show === 'on' ? q.explanation : undefined,
-    feedback: show === 'on' ? feedback || undefined : undefined,
-    validateOnly: show === 'validate',
-    hidden: show === 'off',
-  });
+  res.json(await reply({ status, fraction, score, feedback }, upd));
 });
 
 /** Shared board for discussion / word cloud questions. */

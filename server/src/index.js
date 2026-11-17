@@ -100,6 +100,10 @@ for (const ev of ['uncaughtException', 'unhandledRejection']) {
 }
 
 const server = http.createServer(app);
+// Tailscale Funnel keeps connections to us open between requests. Node closes an idle one after 5 s by default; a
+// request the proxy sends on it at that moment fails with a 502 (suspected cause of a lost answer, docs/dev-notes.md).
+server.keepAliveTimeout = 120_000;
+server.headersTimeout = 121_000;
 initRealtime(server, process.env.CLIENT_ORIGIN);
 
 const PORT = parseInt(process.env.PORT || '4000', 10);

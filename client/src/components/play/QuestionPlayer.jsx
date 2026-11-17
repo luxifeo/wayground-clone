@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { FileText } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ImageCredit } from '../ImageSearchModal.jsx';
@@ -23,11 +23,13 @@ const IMAGE_IN_ANSWER = ['labeling', 'hotspot', 'draw'];
  * Renders one question for a student.
  * props: question (sanitized), onSubmit(answer), result, locked, token (player token), preview, header (node)
  */
-export default function QuestionPlayer({ question: q, onSubmit, result, locked = false, token, preview = false, header, myResponseId }) {
+export default function QuestionPlayer({ question: q, onSubmit, result, locked = false, token, preview = false, header, myResponseId, resend = 0 }) {
   const { t } = useTranslation('play');
   const [submitted, setSubmitted] = useState(false);
   const Answer = ANSWERS[q.type];
   const submit = (a) => { setSubmitted(true); onSubmit(a); };
+  // the answer could not be sent: unlock it (the typed answer stays) so it can be sent again
+  useEffect(() => { if (resend) setSubmitted(false); }, [resend]);
 
   const uploadBlob = useCallback(async (blob, name) => {
     if (preview || !token) return URL.createObjectURL(blob);

@@ -204,6 +204,7 @@ npm run logs -- --llm --user 3 --json --last 0 > .temp/llm-user3.jsonl
 | App không kết nối được DB (lỗi kết nối, timeout) | DB nằm ở máy chủ xa: kiểm tra máy chủ đó và mạng, `DATABASE_URL` trong `.env`. Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-12). |
 | Tạo reading test: hình kẹt "Cropping…" dù job đã xong, hoặc hiện "Could not cut this picture" | `npm run logs -- --event "ai.reading.crop_failed"` để xem lỗi. Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-17). |
 | Log có `llm.chat.failed` với `status: 400`, body `"Bad request"` không rõ lý do | Xem trường `images`: model hiện tại chỉ nhận tối đa 4 ảnh mỗi request. Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-17, HTTP 400). |
+| Học sinh gặp "Request failed (502)" khi gửi đáp án | `npm run logs -- --grep <token trong URL>`: nếu không có dòng nào cho request đó thì 502 do Funnel trả, server không nhận được. Client tự gửi lại một lần, sau đó hiện nút "Try again". Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-17, 502). |
 | `start` chờ hết 5 phút | Đọc lỗi trong cửa sổ `npm run start`: lỗi build client, lỗi kết nối DB… |
 | Bật máy xong app không lên | `npm run autostart:status` để xem `LastResult` của 2 tác vụ; `npm run app:logs` để xem log của lần chạy nền. Trong lúc chờ, `npm run app:start` để bật tay. |
 | PostgreSQL không lên | `npm run db:status`, xem `database/Data/log.txt`. |

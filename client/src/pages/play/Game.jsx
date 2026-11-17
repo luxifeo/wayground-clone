@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Trophy, Flame, Check, X, Clock, SkipForward, ChevronRight, Maximize, Send } from 'lucide-react';
+import { Trophy, Flame, Check, X, Clock, SkipForward, ChevronRight, Maximize, Send, RotateCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api.js';
 import { useSocket } from '../../lib/socket.js';
@@ -22,6 +22,39 @@ function TimerBar({ total, left }) {
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
       <div className={`h-full transition-all duration-300 ${pct < 25 ? 'bg-red-400' : 'bg-white'}`} style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+/**
+ * Sends an answer. A request lost on the way (no response, or 502/503/504 from the proxy) is sent once more; when
+ * the first one was recorded after all, the server answers 409 with the recorded result.
+ */
+async function postAnswer(token, body) {
+  const send = () => api(`/play/${token}/answer`, { method: 'POST', body });
+  const lost = (e) => !e.status || [502, 503, 504].includes(e.status);
+  try {
+    try { return await send(); } catch (e) {
+      if (!lost(e)) throw e;
+      await new Promise((ok) => { setTimeout(ok, 800); });
+      return await send();
+    }
+  } catch (e) {
+    if (e.status === 409 && e.data?.result) return e.data.result;
+    throw e;
+  }
+}
+
+/** The answer could not be sent: the reason and a button to send the same answer again. */
+function SendError({ error, busy }) {
+  const { t } = useTranslation('play');
+  if (!error) return null;
+  return (
+    <div className="mx-auto mt-2 flex items-center gap-3 rounded-lg bg-red-500 px-4 py-2 text-white">
+      <span>{error.message}</span>
+      <button onClick={error.retry} disabled={busy} className="flex shrink-0 items-center gap-1 rounded-md bg-white/20 px-2.5 py-1 text-sm font-bold hover:bg-white/30 disabled:opacity-60">
+        <RotateCcw className="h-3.5 w-3.5" />{t('common:actions.retry')}
+      </button>
     </div>
   );
 }
@@ -67,6 +100,8 @@ export default function Game() {
   const [left, setLeft] = useState(null);
   const [kicked, setKicked] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sendError, setSendError] = useState(null); // { message, retry } when an answer could not be sent
+  const [resend, setResend] = useState(0); // bumped to unlock the question after a failed send
   const [hall, setHall] = useState(false); // assignment waiting hall before the first question
   const qStart = useRef(Date.now());
   const sent = useRef(new Set());
@@ -113,21 +148,27 @@ export default function Game() {
   const answeredCount = isTeacher ? (state?.currentIndex ?? 0) + 1 : total - queue.length + 1;
 
   // reset timer whenever a new question shows
-  useEffect(() => { qStart.current = Date.now(); setResult(null); }, [current?.id]);
+  useEffect(() => { qStart.current = Date.now(); setResult(null); setSendError(null); }, [current?.id]);
 
   const submit = useCallback(async (answer, timeUp = false) => {
     if (!current || sent.current.has(current.id)) return;
-    sent.current.add(current.id);
-    setBusy(true);
+    const q = current;
+    const body = { questionId: q.id, answer, timeMs: Date.now() - qStart.current };
+    sent.current.add(q.id);
+    setBusy(true); setSendError(null);
     try {
-      const r = await api(`/play/${token}/answer`, { method: 'POST', body: { questionId: current.id, answer, timeMs: Date.now() - qStart.current } });
+      const r = await postAnswer(token, body);
       const res = { ...r, timeUp, answer };
-      setMyResults((m) => ({ ...m, [current.id]: res }));
+      setMyResults((m) => ({ ...m, [q.id]: res }));
       setScore(r.totalScore); setStreak(r.streak); setRank(r.rank);
       if (!isTeacher) setResult(res);
-      if (!UNGRADED.includes(current.type) && !r.hidden) (r.status === 'correct' ? sfx.correct() : r.status !== 'partial' && sfx.wrong());
+      if (!UNGRADED.includes(q.type) && !r.hidden) (r.status === 'correct' ? sfx.correct() : r.status !== 'partial' && sfx.wrong());
     } catch (e) {
-      setResult({ status: 'skipped', error: e.message });
+      // nothing was recorded: keep the question open so the answer can be sent again. A failed time-up send stays
+      // marked as sent (the timer would resend it every tick) and is resent only from the button.
+      const retry = () => { sent.current.delete(q.id); submit(answer, timeUp); };
+      if (!timeUp) { sent.current.delete(q.id); setResend((n) => n + 1); }
+      setSendError({ message: e.message, retry });
     } finally { setBusy(false); }
   }, [current, token, isTeacher]);
 
@@ -246,9 +287,10 @@ export default function Game() {
           <QuestionPlayer
             key={state.question.id} question={state.question} token={token} onSubmit={(a) => submit(a)}
             result={reveal ? { ...(my || { status: 'skipped' }), reveal: state.reveal } : null}
-            locked={timeUp || reveal || busy}
+            locked={timeUp || reveal || busy} resend={resend}
           />
         )}
+        {!reveal && !my && <SendError error={sendError} busy={busy} />}
         {reveal && <ResultBanner result={{ ...(my || { status: 'skipped', timeUp: true }), explanation: state.explanation }} memes={session.settings.memes && !serious} />}
         {timeUp && !reveal && <div className="fixed inset-x-0 bottom-0 bg-red-600 py-3 text-center font-game text-xl font-bold text-white">{t('game.timeUp')}</div>}
       </div>
@@ -279,7 +321,7 @@ export default function Game() {
 
   // ----- student paced
   if (!current) return <Center><Spinner className="h-10 w-10" /></Center>;
-  const autoNext = result && !result.error;
+  const autoNext = !!result;
   return (
     <div className="flex min-h-full flex-col game-bg pb-24">
       {topBar}
@@ -290,11 +332,11 @@ export default function Game() {
         {session.settings.skipQuestions && !result && queue.length > 1 && <button onClick={skip} className="flex items-center gap-1 rounded-full bg-black/30 px-3 py-0.5 hover:bg-black/50"><SkipForward className="h-4 w-4" />{t('game.skip')}</button>}
       </div>
       <QuestionPlayer
-        key={current.id} question={current} token={token} onSubmit={(a) => submit(a)} locked={busy}
+        key={current.id} question={current} token={token} onSubmit={(a) => submit(a)} locked={busy} resend={resend}
         result={result && !result.hidden && !result.validateOnly ? result : null}
         myResponseId={null}
       />
-      {result?.error && <div className="mx-auto mt-2 rounded-lg bg-red-500 px-4 py-2 text-white">{result.error}</div>}
+      {!result && <SendError error={sendError} busy={busy} />}
       {autoNext && <ResultBanner result={result} memes={session.settings.memes && !serious} onNext={next} last={queue.length <= 1} />}
     </div>
   );

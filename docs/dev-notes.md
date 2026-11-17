@@ -18,6 +18,24 @@ Mẫu một mục:
 
 ---
 
+## 2026-11-17: Gửi đáp án báo "Request failed (502)", server không nhận được request
+
+- **Triệu chứng:** session preview 128 (quiz 90), câu 20/48, gõ "foot", bấm gửi, nhận "Request failed (502)". Console: `POST /api/play/<token>/answer` trả 502.
+- **Đã xác nhận:** server không có dòng log nào cho request này. Log `http` được ghi ở sự kiện `close` ([server/src/log.js](../server/src/log.js)), nên request nào tới Node cũng có dòng log, kể cả request bị huỷ. Đường gửi đáp án không có chỗ nào trả 502; chỉ các route AI và tìm ảnh trả 502. Cùng tiến trình server (khởi động 16:39) vẫn trả lời bình thường trước và sau đó: 23:43:17 trả lời câu trước, 23:45:50 GET, `/api/health` 200. Vậy 502 do Tailscale Funnel trả, khi nó không chuyển được request tới cổng 4000.
+- **Chưa biết vì sao Funnel lỗi.** Log của tailscaled cần quyền admin nên chưa đọc. Suy đoán, chưa kiểm chứng: Node đóng kết nối keep-alive sau 5 giây không dùng (mặc định `keepAliveTimeout`, server không đặt lại). Nếu proxy gửi request vào đúng kết nối vừa bị đóng thì nhận lỗi và trả 502, và request POST không được gửi lại. Các lần gửi khác cách nhau hơn 5 giây vẫn thành công, nên nếu đúng thì lỗi chỉ xảy ra thỉnh thoảng.
+- **Hậu quả:** client đánh dấu câu đã gửi trước khi gọi API, và khi lỗi thì đặt `result = {status:'skipped', error}` ([client/src/pages/play/Game.jsx](../client/src/pages/play/Game.jsx)). `QuestionPlayer` thấy có `result` nên ẩn nút gửi, nhưng `autoNext` là false nên cũng không có nút Next. Học sinh bị kẹt ở câu đó cho tới khi tải lại trang, và đáp án không được lưu.
+- **Đã đổi:**
+  - Server đặt `keepAliveTimeout` = 120 giây ([server/src/index.js](../server/src/index.js)). Chưa biết việc này có loại bỏ được lỗi 502 hay không, vì nguyên nhân keep-alive vẫn chỉ là suy đoán.
+  - Client tự gửi lại một lần sau 800 ms khi không nhận được phản hồi, hoặc khi nhận 502/503/504. Nếu vẫn lỗi: hiện lý do và nút "Try again", giữ nguyên đáp án đã gõ, và mở lại nút gửi (`QuestionPlayer` nhận prop `resend`). Lần gửi khi hết giờ bị lỗi thì chỉ gửi lại bằng nút, để timer không gửi lại liên tục.
+  - Server nhận cùng một câu lần thứ hai vẫn trả 409 "Already answered", nhưng kèm `result` là kết quả đã lưu. Trường hợp server đã lưu mà phản hồi bị mất, lần gửi lại sẽ hiện đúng kết quả đó. Câu trả lời khác ở lần gửi lại không được chấm lại. Vẫn giữ 409 vì Adventure dựa vào nó để chấm các lần thử sau bằng `/check`.
+- **Đã kiểm tra (server test cổng 4100, DB tạm):** API: lần gửi lại nhận 409 kèm đúng status, score, total, streak, rank, reveal; `/check` vẫn chạy; kết nối nghỉ 6 giây vẫn được dùng lại. Giao diện: Vite chạy qua một proxy giả lập 502, Edge headless điều khiển qua CDP. (1) 502 hai lần: hiện "Request failed (502)" và "Try again", ô nhập vẫn giữ "foot" và không bị khoá, bấm "Try again" thì có kết quả. (2) Server đã lưu nhưng phản hồi bị mất: lần gửi lại tự động hiện "Correct", không báo lỗi. Script: `.temp/resend-e2e.mjs`, `.temp/resend-ui.mjs`. Chrome trên máy này mở được headless nhưng không mở cổng debug; Edge thì được (phải dùng đường dẫn profile tuyệt đối). Chưa test chế độ teacher-paced và trường hợp gửi lỗi khi hết giờ.
+
+## 2026-11-17: Reading test: bài "mỗi câu một hình" không có hình nào
+
+- **Triệu chứng:** quiz 90 (worksheet 7 trang). Bài "2 Look and label" (11 hình minh hoạ), "3 Read and tick" và "4 Label the pictures" (5 ảnh) không có ảnh nào. Câu hỏi chứa nguyên mã hình: "Label the person in figure 1-f1". Lời giải thích cũng vậy: "The photo 1-f1 shows a woman…".
+- **Nguyên nhân (đã xác nhận từ log LLM và code):** cả 20 hình đều đã cắt xong (`ai.reading.done`). Prompt của `convertWorksheet` ([server/src/reading.js](../server/src/reading.js)) chỉ cho mỗi passage một trường `"figure"`, còn câu hỏi thì không có trường hình. Route cũng chỉ đọc `ps.figure` rồi gán vào `passageImage`. Với bài mà mỗi câu dùng một hình riêng, model không chọn được một hình cho cả bài, nên trả `figure: null` và viết mã hình vào nội dung câu. Bài chỉ dùng một hình chung (bài 1, 6, Jack's family) thì có ảnh bình thường.
+- **Chưa sửa.**
+
 ## 2026-11-17: Model trả HTTP 400 "Bad request" khi gửi từ 5 ảnh trở lên
 
 - **Triệu chứng:** `llm.chat.failed`, `status: 400`, body `{"code":400,"subcode":400000,"message":"Bad request","description":"Bad Request"}`, không ghi lý do. Gặp ở `reading.worksheet` (lần gọi chung 6 trang, sau đó code quay về gọi từng trang) và ở `generate` (tạo quiz từ nhiều ảnh).
