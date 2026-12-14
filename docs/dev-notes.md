@@ -18,6 +18,65 @@ Mẫu một mục:
 
 ---
 
+## 2026-12-02: Reading test 127: worksheet có 3 đoạn văn (Text A/B/C), không câu nào kèm đoạn văn
+
+- **Triệu chứng:** quiz 127 (PDF 2 trang "Reading Detective", Text A/B/C ở trang 1, Part A/B/C hỏi về cả ba). 16 câu đều không có `extra.passage`. Học sinh không đọc được đoạn văn nào, nên không làm được bài.
+- **Đã xác nhận (log LLM `reading.worksheet` và code):** model chép đủ 3 đoạn văn vào `texts` (T1-T3), nhưng mọi passage có `textRef: null` và `text: ""`. Prompt và route chỉ cho mỗi bài **một** `textRef`. Bài hỏi về cả ba đoạn văn thì model không chọn được một đoạn. Route bỏ qua các `texts` không được trỏ tới, không log gì.
+- **Lỗi khác ở cùng bài (đã xác nhận):** (1) Model trả grade `"Teens 1A"`. `gradeOf` lấy số đầu tiên nên lưu thành `1st Grade`. (2) Tiêu đề trong `texts` bỏ nhãn "TEXT A/B/C", trong khi câu hỏi và đáp án dùng "Text A". (3) Dòng "Answer" (chọn Text A, B hoặc C) thành `fill` + `aiGrade`, không phải `mcq`. (4) Part C mất câu hướng dẫn "Find a word or phrase… with a similar meaning", và đáp án là `fill` khớp chính xác (`local dishes`), nên "other local dishes" hoặc "local" bị tính sai. (5) Đáp án Evidence `cooking class for £15` cần gõ đúng ký tự `£`. Ghi `"join a cooking class for 15"` vẫn bị tính sai, vì bản chép không khớp nguyên văn đoạn văn.
+- **Lỗi ở bộ chấm `contains` (đã xác nhận bằng `grade()`):** học sinh chép nguyên câu làm Evidence, như ví dụ mẫu của đề ("The market is near the train station."), vẫn bị tính sai nếu câu dài hơn cụm đáp án quá max(6, 2 × số từ của cụm). Ví dụ: "The market is open every day from 8 a.m. to 6 p.m." với cụm `open every day`, và "My sister is having a vegetarian pizza because she doesn't eat meat." với cụm `vegetarian pizza`. Giới hạn này được áp dụng trước bước `copiedFrom`, kể cả khi câu trả lời chép đúng nguyên văn đoạn văn.
+- **Đã sửa tay quiz 127 trên DB (`.temp/fix-q127.mjs`, bản sao lưu `.temp/q127-backup-*.json`):** gắn cả ba đoạn văn (kèm nhãn TEXT A/B/C) vào `extra.passage` của cả 16 câu. Đổi grade thành `6th Grade` (người dùng chọn). Thêm câu hướng dẫn cho Part C. Thêm đáp án: tên ngắn (`Hanoi`, `Bella's`, `Sakura`), nguyên câu Evidence, `cooking class`, `local`, `other local dishes`. Session preview 175 dùng `quiz_snapshot` nên không đổi; cần mở preview mới để thấy bản đã sửa.
+- **Đã đổi code (chưa deploy):**
+  - Prompt `convertWorksheet`: `textRef` nhận một id hoặc một mảng id. Tiêu đề trong `texts` giữ nhãn in trên đề ("Text A - …"). Dòng Answer chọn giữa các nhãn có sẵn (Text A/B/C) dùng `mcq`. Thêm quy tắc cho dạng "tìm từ đồng nghĩa": câu hỏi chứa câu hướng dẫn, đáp án có cả dạng ngắn hơn và dài hơn. Thêm quy tắc chung: câu hỏi nào chỉ là một từ hoặc một ô bảng thì đưa câu hướng dẫn vào nội dung câu.
+  - Route (`routes/reading.js`): bài dùng nhiều đoạn văn được ghép các đoạn dưới tiêu đề của từng đoạn, và mỗi bài có `passageId` riêng mang tiêu đề của bài (tiêu đề "Text A" chỉ đúng cho một đoạn). Bài dùng một đoạn vẫn chia chung `passageId` như trước. Nếu không bài nào trỏ tới đoạn văn nào, route gắn tất cả đoạn văn vào những bài không có đoạn văn riêng, và ghi `ai.reading.texts_unreferenced` (warn).
+  - `gradeOf` chỉ đọc số khi chuỗi ghi rõ đó là lớp: "Grade 3", "Lớp 4", "6th", hoặc chỉ có một số. "Teens 1A" cho `null`.
+  - Bộ chấm `contains` (`grading.js`): câu trả lời chép nguyên văn **một câu** của đoạn văn được tính đúng dù dài hơn giới hạn. Câu được tách từ đoạn văn gốc (còn chữ hoa), nên "8 a.m. to 6 p.m." không bị tách. Chép từ hai câu trở lên vẫn bị giới hạn số từ như cũ. Không tính ký hiệu tiền tệ (£ $ € ¥ ₫).
+- **Đã kiểm tra:**
+  - `.temp/check-contains.mjs`: 15 ca chấm (gồm 5 ca của mục 2026-11-16) và 9 ca `gradeOf`, tất cả đúng.
+  - E2E trên server test (DB `wayground_e2e_tmp`), dùng ảnh 2 trang trong `logs/llm-images`:
+    - Model thật, 2 lần chạy: lần 1 trước khi sửa cách nhóm, lần 2 sau khi sửa. Cả 2 lần model trả `textRef: ["T1","T2","T3"]`, 4 câu `mcq` đáp án A/B/C/C (đúng), Part C có câu hướng dẫn, grade `null`. Sau khi sửa cách nhóm: 3 nhóm Part A/B/C, mỗi nhóm 908 ký tự đoạn văn.
+    - LLM giả (`.temp/mock-llm-127.mjs`) trả lại đúng câu trả lời cũ của quiz 127: nhánh dự phòng gắn cả 3 đoạn văn vào 3 nhóm và ghi `texts_unreferenced`.
+  - Mới thử với một worksheet. Chưa chạy lại với worksheet chỉ có một đoạn văn để kiểm tra không bị hỏng.
+
+## 2026-11-30: Tạo quiz bằng AI yêu cầu 15 câu nhưng nhận 14 (hoặc ít hơn)
+
+- **Triệu chứng:** `ai.generate` trong `server-*.log` có `added` nhỏ hơn số câu giáo viên chọn. Ngày 2026-11-29: hỏi 15 được 14 (quiz 120), 15 → 13 (quiz 119), 15 → 12 (quiz 117), 20 → 17 (quiz 118).
+- **Đã xác nhận:** model trả **đủ** số câu ở cả 5 lần gọi (`llm-2026-11-29.log`, `finish: stop`), và mọi câu đều qua `valid()`. Câu bị mất ở bước lọc loại câu trong `POST /ai/generate` (`server/src/routes/ai.js`): câu nào có `type` không nằm trong danh sách giáo viên chọn bị bỏ đi, không báo gì. Các câu bị bỏ đều là `reorder`, `categorize` hoặc `match` khi giáo viên không chọn loại đó.
+- **Suy đoán, chưa kiểm chứng:** `BASE_SCHEMA` liệt kê mẫu của mọi loại câu, nên model vẫn dùng các loại không được chọn dù prompt có dòng "Use only these question types".
+- **Cách kiểm tra:** chạy lại `fromAI` + `valid` + bộ lọc loại câu trên trường `reply` của các dòng `purpose: "generate"` trong `llm-*.log`, so số câu trước và sau từng bước.
+- **Đã đổi:**
+  - Prompt chỉ còn mẫu (và ghi chú) của các loại câu được chọn: `schemaFor(types)`. Trước khi sửa, 4/5 lần gọi có câu sai loại. Sau khi sửa, 3 lần chạy thật trên server test (đề bài của quiz 117, 119, 120) đều đủ 15 câu, `stray: 0`. Mới thử 3 lần, nên chưa đủ để kết luận model sẽ không bao giờ dùng sai loại nữa.
+  - Nếu sau khi lọc vẫn thiếu câu, server gọi thêm một lần (`purpose: "generate.topup"`) để xin đúng số câu còn thiếu, kèm danh sách câu đã có để tránh trùng. Nếu lần gọi này lỗi, server ghi `ai.generate.topup_failed` và vẫn lưu các câu đã có. Bước tạo bù mới được test bằng reply thật của quiz 120 và một hàm `chat` giả (`.temp/check-draft.mjs`). Chưa lần chạy thật nào cần tới bước này.
+  - Dòng `ai.generate` có thêm `asked` (số câu yêu cầu), `stray` (số câu sai loại bị bỏ ở lần gọi đầu) và `topUp` (số câu được tạo bù).
+
+---
+
+## 2026-11-26: `app:status` báo `Public: unreachable`, nhưng relay Funnel vẫn trả 200
+
+- **Triệu chứng:** DB và app `running`, `tailscale status` báo node online, Funnel on. `npm run app:status` báo `Public: unreachable`. `tailscale netcheck` lại báo `gateway and self IP changed`.
+- **Đã xác nhận:**
+  - `http://127.0.0.1:4000` trả 200.
+  - Trước khi xử lý: cả 2 IP relay Funnel trả 200 (lệnh kiểm tra ở mục 2026-10-27). Gửi request tới IP tailnet của chính máy (`--resolve <public-host>:443:<tailnet-ip>`) thì timeout. `app:status` dùng đường này (xem mục 2026-10-27), nên báo `unreachable`.
+  - Ngay sau `tailscale funnel reset` + `tailscale funnel --bg 4000`: 1 relay timeout, 1 relay trả 502. Khoảng 1 phút sau, cả 2 relay trả 200. Đường qua IP tailnet của chính máy vẫn timeout.
+  - Người dùng báo vẫn không vào được từ mạng ngoài, dù phép kiểm tra qua relay trên máy này trả 200. Vậy kiểm tra relay từ chính máy chạy app **không đủ** để kết luận máy ngoài vào được. Chưa biết vì sao hai kết quả khác nhau.
+  - Restart dịch vụ Tailscale (`Restart-Service Tailscale`, admin, có người bấm UAC). Ngay lần kiểm tra đầu sau khi restart: cả 2 relay và đường IP tailnet đều trả 200, và `app:status` trở lại bình thường.
+  - Ping hostname public từ chính máy (DNS trả IP tailnet). Trước khi restart: `General failure`. Sau khi restart: `Reply ... time<1ms TTL=128`. `General failure` nghĩa là Windows không gửi được gói tin ngay trên máy. Lỗi này khác `Request timed out`, khi gói tin đã được gửi đi nhưng không có phản hồi.
+  - Sau khi restart: adapter `Tailscale` (Wintun) ở trạng thái `Up`, IP tailnet `Preferred`, network category `Private`. System event log hai ngày gần nhất không có sự kiện nào liên quan tới Tailscale hoặc Wintun.
+- **Chưa biết:** vì sao trước khi restart máy không kết nối được tới IP tailnet của chính nó. Suy đoán, chưa kiểm chứng: sau khi máy đổi mạng, `tailscaled` không cấu hình lại xong adapter, hoặc IP/route của adapter trên Windows. Đã restart trước khi kịp kiểm tra adapter, nên không có dữ liệu để xác nhận. Cũng chưa giải thích được vì sao lúc đó kiểm tra relay từ chính máy vẫn trả 200.
+- **Lần sau, chạy trước khi restart** để biết adapter có mất IP hoặc route không:
+
+  ```powershell
+  ping <public-host>
+  Get-NetAdapter -Name Tailscale | Format-Table Name,Status,ifIndex
+  Get-NetIPAddress -InterfaceAlias Tailscale | Format-Table IPAddress,AddressState
+  Get-NetRoute -InterfaceAlias Tailscale -AddressFamily IPv4 | Format-Table DestinationPrefix,NextHop
+  ```
+
+  Bình thường (đã kiểm tra lúc mọi thứ chạy, sau khi restart): ping có `Reply`, adapter `Up`, IP tailnet `Preferred`. Route chỉ gồm các route `/32`: IP tailnet của chính máy, IP của từng node khác trong tailnet, và `100.100.100.100` (DNS của Tailscale). Không có route `100.64.0.0/10`. Nếu ping báo `General failure`, ghi lại kết quả của các lệnh trên rồi mới restart dịch vụ.
+- **Bài học:**
+  - `app:status` báo `unreachable` là dấu hiệu đáng tin hơn kết quả 200 khi kiểm tra relay từ chính máy. Khi gặp trường hợp này, restart dịch vụ Tailscale ngay; bật lại Funnel không đủ.
+  - Bật lại Funnel làm đường public gián đoạn khoảng 1 phút.
+  - Cách chắc nhất vẫn là thử từ thiết bị ngoài tailnet (điện thoại dùng 4G).
+
 ## 2026-11-17: Gửi đáp án báo "Request failed (502)", server không nhận được request
 
 - **Triệu chứng:** session preview 128 (quiz 90), câu 20/48, gõ "foot", bấm gửi, nhận "Request failed (502)". Console: `POST /api/play/<token>/answer` trả 502.

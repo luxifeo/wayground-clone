@@ -139,7 +139,7 @@ Các trường chung: `time`, `level`, `event`, `req` (mã request, trùng heade
 | `player.answer` | Học sinh nộp một câu | `session`, `player`, `question`, `type`, `status`, `fraction`, `score`, `total` (tổng điểm sau câu này), `timeMs` |
 | `player.kick`, `player.disconnect` | Giáo viên loại học sinh | `session`, `player` |
 | `player.delete` | Giáo viên xoá học sinh cùng toàn bộ bài làm (không khôi phục được) | `session`, `player`, `name`, `score`, `attempt`, `finished`, `answered`, `correct`, `partial`, `incorrect`, `skipped`, `ungraded` |
-| `ai.generate`, `ai.reading.start`, `ai.reading.done`, `ai.reading.failed`, `ai.failed` | Tạo quiz bằng AI | `quiz`, `added`, `illustrated`, `files`, `ms` |
+| `ai.generate`, `ai.reading.start`, `ai.reading.done`, `ai.reading.failed`, `ai.failed` | Tạo quiz bằng AI | `quiz`, `asked`, `added`, `stray`, `topUp`, `illustrated`, `files`, `ms` |
 | `llm.chat`, `llm.chat.failed` | Mỗi lần gọi model | `llm` (mã lần gọi), `purpose`, `attempt`, `model`, `ms`, `images`, `promptChars`, `replyChars`, `tokensIn`, `tokensOut`, `finish` |
 | `llm.json.failed` | Model trả lời không phải JSON (server thử lại 1 lần) | `llm`, `purpose`, `attempt`, `err` |
 | `http.failed`, `realtime.broadcast.failed`, `process.crash` | Lỗi | `err` (lỗi 5xx kèm stack) |
@@ -199,16 +199,19 @@ npm run logs -- --llm --user 3 --json --last 0 > .temp/llm-user3.jsonl
 
 | Triệu chứng | Kiểm tra / cách xử lý |
 |---|---|
+| Reading test tạo từ worksheet: câu hỏi không kèm đoạn văn (bài hỏi về nhiều đoạn, ví dụ Text A/B/C) | Tìm `ai.reading.texts_unreferenced` trong log server; xem `textRef` trong reply `reading.worksheet` ở `llm-*.log`. Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-12-02). |
 | `start` báo cổng 4000 đang bận | `npm run app:stop` rồi `npm run app:start`. `stop` chỉ tắt tiến trình `node`; nếu chương trình khác chiếm cổng thì script cảnh báo và để nguyên. |
 | `app:stop` báo `Access is denied`, cổng 4000 vẫn bận | App do tác vụ `startup` (S4U) bật. Lấy PID: `(Get-NetTCPConnection -State Listen -LocalPort 4000).OwningProcess`, rồi trong PowerShell **Administrator**: `Stop-Process -Id <PID> -Force`. `Stop-ScheduledTask` chỉ tắt tiến trình cha, `node` vẫn chạy. Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-12). |
 | App không kết nối được DB (lỗi kết nối, timeout) | DB nằm ở máy chủ xa: kiểm tra máy chủ đó và mạng, `DATABASE_URL` trong `.env`. Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-12). |
 | Tạo reading test: hình kẹt "Cropping…" dù job đã xong, hoặc hiện "Could not cut this picture" | `npm run logs -- --event "ai.reading.crop_failed"` để xem lỗi. Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-17). |
 | Log có `llm.chat.failed` với `status: 400`, body `"Bad request"` không rõ lý do | Xem trường `images`: model hiện tại chỉ nhận tối đa 4 ảnh mỗi request. Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-17, HTTP 400). |
+| Tạo quiz bằng AI nhận ít câu hơn số đã chọn | `npm run logs -- --days 7 --event "ai.generate*"`: so `asked` với `added`; `stray` là số câu sai loại bị bỏ, `topUp` là số câu đã tạo bù; `ai.generate.topup_failed` nếu lần tạo bù lỗi. Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-30). |
 | Học sinh gặp "Request failed (502)" khi gửi đáp án | `npm run logs -- --grep <token trong URL>`: nếu không có dòng nào cho request đó thì 502 do Funnel trả, server không nhận được. Client tự gửi lại một lần, sau đó hiện nút "Try again". Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-17, 502). |
 | `start` chờ hết 5 phút | Đọc lỗi trong cửa sổ `npm run start`: lỗi build client, lỗi kết nối DB… |
 | Bật máy xong app không lên | `npm run autostart:status` để xem `LastResult` của 2 tác vụ; `npm run app:logs` để xem log của lần chạy nền. Trong lúc chờ, `npm run app:start` để bật tay. |
 | PostgreSQL không lên | `npm run db:status`, xem `database/Data/log.txt`. |
 | URL public không vào được nhưng `localhost:4000` vẫn chạy | `"C:\Program Files\Tailscale\tailscale.exe" funnel status`. Nếu mất cấu hình, bật lại bằng `tailscale funnel --bg 4000` (cú pháp của các bản Tailscale mới; kiểm tra lại bằng `tailscale funnel --help` nếu lệnh lỗi). Cảnh báo "Failed to set the network category to private" hiện chưa làm Funnel ngừng hoạt động. |
 | Máy ngoài không vào được nhưng `app:status` báo `Public: ok` | Trên máy này, hostname trỏ về IP tailnet nên phép kiểm tra không đi qua relay Funnel. Kiểm tra qua từng IP relay, rồi bật lại Funnel hoặc restart dịch vụ Tailscale: xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-10-27). |
+| `app:status` báo `Public: unreachable` dù Funnel on và node online | Restart dịch vụ Tailscale (PowerShell Administrator): `Restart-Service Tailscale`. Bật lại Funnel không đủ. Relay trả 200 khi kiểm tra từ chính máy này cũng không có nghĩa là máy ngoài vào được. Xem [docs/dev-notes.md](docs/dev-notes.md) (mục 2026-11-26). |
 | Tính năng AI báo không kết nối được model | Kiểm tra server LLM đang chạy và `LLM_BASE_URL` trong `.env`, rồi restart app. |
 | Người dùng vẫn thấy giao diện cũ | Ctrl+F5 để tải lại không dùng cache. |

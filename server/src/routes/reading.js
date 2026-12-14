@@ -29,12 +29,14 @@ const SUBJECT_HINTS = [[/math|toán/i, 'Mathematics'], [/english|esl|tiếng anh
   [/art|mỹ thuật|âm nhạc|music/i, 'Arts'], [/social|xã hội/i, 'Social Studies'], [/language|tiếng|ngữ văn|văn|reading/i, 'World Languages']];
 const subjectOf = (s) => (!s ? null : SUBJECTS.find((x) => x.toLowerCase() === String(s).toLowerCase()) || SUBJECT_HINTS.find(([re]) => re.test(s))?.[1] || null);
 const ordinal = (n) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'} Grade`;
-function gradeOf(g) {
+export function gradeOf(g) {
   if (!g) return null;
   if (/^(\d{1,2}(st|nd|rd|th) Grade|Kindergarten|University|Professional Development)$/.test(g)) return g;
   if (/kinder|mẫu giáo|preschool/i.test(g)) return 'Kindergarten';
   if (/univers|college|đại học/i.test(g)) return 'University';
-  const n = parseInt(String(g).match(/\d{1,2}/)?.[0], 10); // "6th-8th Grade" -> 6th, "Lớp 4" -> 4th
+  // only a number that names a grade: "6th-8th Grade" -> 6th, "Lớp 4" -> 4th, "Grade 3" -> 3rd; a course name ("Teens 1A") is no grade
+  const m = String(g).match(/(?:grade|lớp|khối|class)\s*(\d{1,2})\b|\b(\d{1,2})(?:st|nd|rd|th)\b|^\s*(\d{1,2})\s*$/i);
+  const n = m ? parseInt(m[1] || m[2] || m[3], 10) : NaN;
   return n >= 1 && n <= 12 ? ordinal(n) : null;
 }
 
@@ -89,6 +91,17 @@ readingRouter.get('/ai/jobs/:id', requireAuth, (req, res) => {
   const { userId: _u, created: _c, lang: _l, ...pub } = job;
   res.json({ ...pub, error: job.error && translate(job.error, job.lang) });
 });
+
+/** The reading texts a worksheet exercise points at: "textRef" is one id or a list of ids. */
+export function textsOf(ps, texts) {
+  return [...new Set([ps?.textRef].flat().filter((x) => x != null).map(String))].map((id) => texts.get(id)).filter(Boolean);
+}
+
+/** One text as is; several texts each under its printed title ("TEXT A - Hanoi Night Food Market"). */
+export function joinTexts(refs) {
+  if (refs.length === 1) return String(refs[0].text).trim();
+  return refs.map((t) => [String(t.title || '').trim(), String(t.text).trim()].filter(Boolean).join('\n\n')).join('\n\n');
+}
 
 /** Short progress texts written by the server, in the teacher's language. */
 const say = (job, en, vi) => (job.lang === 'vi' ? vi : en);
@@ -182,18 +195,26 @@ async function run(job, buffers, opts, userId) {
     subject ||= r.subject || p.meta?.subject || null;
     grade ||= r.grade || p.meta?.grade || null;
     language ||= r.language || p.meta?.language || null;
-    // reading texts shared by several exercises: one passageId, created when first used
+    // a reading text shared by several exercises: one passageId, created when first used and titled after the text.
+    // Several texts (Text A/B/C) are one passage per exercise, titled after the exercise: "Text A" would name only one of them
     const texts = new Map((Array.isArray(r.texts) ? r.texts : []).filter((t) => t?.id && String(t.text || '').trim()).map((t) => [String(t.id), t]));
+    const passages = (Array.isArray(r.passages) ? r.passages : []).map(tidyPassage);
+    const unused = texts.size && !passages.some((ps) => textsOf(ps, texts).length);
+    if (unused) log.warn('ai.reading.texts_unreferenced', { job: job.id, texts: texts.size, passages: passages.length });
     const shared = new Map();
-    for (const ps of (Array.isArray(r.passages) ? r.passages : []).map(tidyPassage)) {
-      const ref = texts.get(String(ps.textRef ?? ''));
+    for (const ps of passages) {
+      // no exercise points at a text (seen with Text A/B/C asked about together): every exercise without its own text gets all of them
+      const refs = textsOf(ps, texts).length ? textsOf(ps, texts) : unused && !String(ps.text || '').trim() ? [...texts.values()] : [];
       let extra;
-      if (ref) {
-        if (!shared.has(ref)) {
+      if (refs.length) {
+        const one = refs.length === 1;
+        const key = one ? refs[0].id : ps;
+        if (!shared.has(key)) {
           pid += 1;
-          shared.set(ref, { passageId: `p${pid}`, passageTitle: String(ref.title || '').slice(0, 300) || null, passage: String(ref.text).trim(), passageImage: null });
+          const title = one ? refs[0].title : ps.title;
+          shared.set(key, { passageId: `p${pid}`, passageTitle: String(title || '').slice(0, 300) || null, passage: joinTexts(refs), passageImage: null });
         }
-        extra = shared.get(ref);
+        extra = shared.get(key);
       } else {
         pid += 1;
         const fig = p.kind === 'worksheet' ? worksheetFigure(part.pages, ps.figure) : null;

@@ -17,35 +17,46 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 
 
 const MAX_TEXT = 30000;
 
-/** Question shapes the model may answer with (shared with the reading test generator). */
-export const BASE_SCHEMA = `Each question is a JSON object using ONE of these shapes:
-{"type":"mcq","text":"question","options":["A","B","C","D"],"correct":[index of the right option],"explanation":"why","time_limit":30}
-{"type":"msq","text":"question (more than one answer)","options":["A","B","C","D"],"correct":[indexes of ALL right options],"explanation":"why","time_limit":45}
-{"type":"tf","text":"statement","correct":true,"explanation":"why","time_limit":20}
-{"type":"fill","text":"sentence with a blank shown as ____","accepted":["answer","alternative spelling"],"explanation":"why","time_limit":45}
-{"type":"fill","text":"question; the student copies a phrase from the text","accepted":["shortest key phrase that must appear"],"match":"contains","explanation":"why","time_limit":60}
-{"type":"hottext","text":"instruction, e.g. Click the keywords in the question.","source":"the sentence or text the student clicks in","unit":"word","correct":["each word to select, exactly as in source"],"time_limit":45}
-{"type":"open","text":"open question","sample":"a model answer","time_limit":120}
-{"type":"poll","text":"opinion question","options":["A","B","C"],"time_limit":20}
-{"type":"reorder","text":"Put the words in the correct order to make a sentence.","sentence":"the correct sentence (3-8 words)","explanation":"why","time_limit":60}
-{"type":"reorder","text":"put these in the right order","items":["first","second","third","fourth"],"explanation":"why","time_limit":60}
-{"type":"match","text":"match the pairs","pairs":[{"left":"term","right":"definition"}],"explanation":"why","time_limit":60}
-{"type":"dropdown","text":"Sentence where each gap is written as [[1]], [[2]] ...","blanks":[{"options":["right word","wrong","wrong"],"correct":0}],"time_limit":60}
-{"type":"dragdrop","text":"Sentence where each gap is written as [[1]], [[2]] ...","blanks":["word for gap 1","word for gap 2"],"distractors":["extra wrong word"],"time_limit":60}
-{"type":"categorize","text":"Sort the items into the right group","categories":["Group A","Group B"],"items":[{"text":"item","category":0}],"time_limit":60}
-{"type":"math","text":"Simplify 2(x+3)","accepted":["2x+6"],"explanation":"why","time_limit":60}
-{"type":"crossword","text":"instruction","words":[{"answer":"word to write in the grid","clue":"clue shown to the student"}]}
-Indexes in "correct" are 0-based. Options must be short, plausible and only one correct for mcq.
-For word order give ONLY "sentence" (the correct sentence; we split and shuffle it). Use "items" only to order things that are not one sentence (steps, events, numbers), listed in the CORRECT order.
-"match":"contains" marks a typed answer right when it holds one of the "accepted" phrases (a few extra words around it are fine); use it when the student copies words from the text. Keep each accepted phrase short (2-6 words) so different ways of copying still contain it.
-"aiGrade":true on a "fill" lets an AI judge the meaning of an answer that matches none of the "accepted" phrases; use it when students answer in their own words.
-For "hottext" use "unit":"sentence" to make the student pick whole sentences of "source" instead of words.`;
+/** Question shapes the model may answer with, then the notes on them; `type: null` lines apply to every type. */
+const SCHEMA_LINES = [
+  { type: 'mcq', text: '{"type":"mcq","text":"question","options":["A","B","C","D"],"correct":[index of the right option],"explanation":"why","time_limit":30}' },
+  { type: 'msq', text: '{"type":"msq","text":"question (more than one answer)","options":["A","B","C","D"],"correct":[indexes of ALL right options],"explanation":"why","time_limit":45}' },
+  { type: 'tf', text: '{"type":"tf","text":"statement","correct":true,"explanation":"why","time_limit":20}' },
+  { type: 'fill', text: '{"type":"fill","text":"sentence with a blank shown as ____","accepted":["answer","alternative spelling"],"explanation":"why","time_limit":45}' },
+  { type: 'fill', text: '{"type":"fill","text":"question; the student copies a phrase from the text","accepted":["shortest key phrase that must appear"],"match":"contains","explanation":"why","time_limit":60}' },
+  { type: 'hottext', text: '{"type":"hottext","text":"instruction, e.g. Click the keywords in the question.","source":"the sentence or text the student clicks in","unit":"word","correct":["each word to select, exactly as in source"],"time_limit":45}' },
+  { type: 'open', text: '{"type":"open","text":"open question","sample":"a model answer","time_limit":120}' },
+  { type: 'poll', text: '{"type":"poll","text":"opinion question","options":["A","B","C"],"time_limit":20}' },
+  { type: 'reorder', text: '{"type":"reorder","text":"Put the words in the correct order to make a sentence.","sentence":"the correct sentence (3-8 words)","explanation":"why","time_limit":60}' },
+  { type: 'reorder', text: '{"type":"reorder","text":"put these in the right order","items":["first","second","third","fourth"],"explanation":"why","time_limit":60}' },
+  { type: 'match', text: '{"type":"match","text":"match the pairs","pairs":[{"left":"term","right":"definition"}],"explanation":"why","time_limit":60}' },
+  { type: 'dropdown', text: '{"type":"dropdown","text":"Sentence where each gap is written as [[1]], [[2]] ...","blanks":[{"options":["right word","wrong","wrong"],"correct":0}],"time_limit":60}' },
+  { type: 'dragdrop', text: '{"type":"dragdrop","text":"Sentence where each gap is written as [[1]], [[2]] ...","blanks":["word for gap 1","word for gap 2"],"distractors":["extra wrong word"],"time_limit":60}' },
+  { type: 'categorize', text: '{"type":"categorize","text":"Sort the items into the right group","categories":["Group A","Group B"],"items":[{"text":"item","category":0}],"time_limit":60}' },
+  { type: 'math', text: '{"type":"math","text":"Simplify 2(x+3)","accepted":["2x+6"],"explanation":"why","time_limit":60}' },
+  { type: 'crossword', text: '{"type":"crossword","text":"instruction","words":[{"answer":"word to write in the grid","clue":"clue shown to the student"}]}' },
+  { type: null, text: 'Indexes in "correct" are 0-based. Options must be short, plausible and only one correct for mcq.' },
+  { type: 'reorder', text: 'For word order give ONLY "sentence" (the correct sentence; we split and shuffle it). Use "items" only to order things that are not one sentence (steps, events, numbers), listed in the CORRECT order.' },
+  { type: 'fill', text: '"match":"contains" marks a typed answer right when it holds one of the "accepted" phrases (a few extra words around it are fine); use it when the student copies words from the text. Keep each accepted phrase short (2-6 words) so different ways of copying still contain it.' },
+  { type: 'fill', text: '"aiGrade":true on a "fill" lets an AI judge the meaning of an answer that matches none of the "accepted" phrases; use it when students answer in their own words.' },
+  { type: 'hottext', text: 'For "hottext" use "unit":"sentence" to make the student pick whole sentences of "source" instead of words.' },
+];
 
-const QUESTION_SCHEMA = `${BASE_SCHEMA}
-Every question also has "illustration": a picture that shows the situation of the question, described as
+/** Schema with only the given types (all when omitted): the model uses any shape it is shown, whatever the instructions say. */
+export function schemaFor(types) {
+  const lines = SCHEMA_LINES.filter((l) => !types || l.type === null || types.includes(l.type));
+  return ['Each question is a JSON object using ONE of these shapes:', ...lines.map((l) => l.text)].join('\n');
+}
+
+/** Every shape (shared with the reading test generator). */
+export const BASE_SCHEMA = schemaFor();
+
+const ILLUSTRATION_SCHEMA = `Every question also has "illustration": a picture that shows the situation of the question, described as
 {"object":"main concrete thing (noun)","action":"what it is doing (verb-ing) or null","setting":"where, or null","avoid":["ENGLISH words of the correct answer"],"queries":["most specific","more general","most general"]}
 "queries" are 1-4 ENGLISH words each (nouns, adjectives, -ing verbs; no articles, no question words, no abstract words), built from object + action + setting; add "diagram" or "map" only when that fits better than a photo. The picture must NEVER show or name the correct answer (for "Which animal changes colour?" use "rainforest branch", not "chameleon"). Use "illustration": null when no real picture would help (pure arithmetic, grammar rules, abstract definitions).
 Example: "Nam đang đá bóng ở đâu?" (answer "sân trường") -> "illustration":{"object":"boy","action":"kicking football","setting":null,"avoid":["school","yard"],"queries":["boy kicking football","children playing football","football"]}`;
+
+const QUESTION_SCHEMA = `${BASE_SCHEMA}\n${ILLUSTRATION_SCHEMA}`;
 
 export const SYSTEM = 'You are an expert teacher who writes high quality assessment questions. You always answer with valid JSON only, no markdown, no commentary.';
 
@@ -257,6 +268,49 @@ function wrap(fn) {
 
 aiRouter.get('/ai/status', requireAuth, async (_req, res) => res.json(await llmStatus()));
 
+const usable = (out) => (Array.isArray(out) ? out : out?.questions || []).map(fromAI).filter(valid);
+
+/**
+ * Ask for `count` questions of the given types. Questions of other types are dropped (mcq may become msq),
+ * and one more call asks for the ones still missing. `rules` are the prompt parts shared by both calls.
+ * Returns the first reply (title, subject) and the questions, at most `count`.
+ */
+export async function draftQuestions({ count, types, rules, images = [] }, chat = chatJson) {
+  const ofTypes = (q) => types.includes(q.type) || (q.type === 'msq' && types.includes('mcq'));
+  const out = await chat({
+    purpose: 'generate', system: SYSTEM, images,
+    prompt: [
+      `Create an assessment of exactly ${count} questions.`, ...rules,
+      'Respond with JSON: {"title":"short quiz title","subject":"one of Mathematics, English, Science, Social Studies, History, Geography, Computers, World Languages, Arts, Physics, Chemistry, Biology, Other","grade":"grade if known","questions":[...]}',
+    ].filter(Boolean).join('\n\n'),
+  });
+  const first = usable(out);
+  const list = first.filter(ofTypes);
+  const stray = first.length - list.length;
+  let topUp = 0;
+  if (list.length && list.length < count) {
+    const missing = count - list.length;
+    try {
+      const more = await chat({
+        purpose: 'generate.topup', system: SYSTEM, images,
+        prompt: [
+          `An assessment already has these ${list.length} questions:\n${JSON.stringify(list.map((q) => q.text))}`,
+          `Write exactly ${missing} MORE questions for it. Do not repeat or rephrase the questions above.`, ...rules,
+          'Respond with JSON: {"questions":[...]}',
+        ].filter(Boolean).join('\n\n'),
+      });
+      const extra = usable(more).filter(ofTypes).slice(0, missing);
+      topUp = extra.length;
+      list.push(...extra);
+    } catch (e) {
+      // best effort: the first reply is still worth saving
+      log.warn('ai.generate.topup_failed', { missing, err: e.message });
+    }
+  }
+  // the model ignored the types altogether: better its questions than none
+  return { out, list: (list.length ? list : first).slice(0, count), stray, topUp };
+}
+
 /** Generate a brand new quiz (or append to quizId) from a topic, pasted text, files, url. */
 aiRouter.post('/ai/generate', requireAuth, keepContext(upload.array('files', 10)), wrap(async (req, res) => {
   const b = req.body || {};
@@ -269,8 +323,7 @@ aiRouter.post('/ai/generate', requireAuth, keepContext(upload.array('files', 10)
   const topic = String(b.topic || '').trim();
   if (!topic && !text && !images.length) return res.status(400).json({ error: 'Enter a topic, paste text or upload a file' });
 
-  const prompt = [
-    `Create an assessment of exactly ${count} questions.`,
+  const rules = [
     topic && `Topic / instructions: ${topic}`,
     b.grade && `Grade level: ${b.grade}.`,
     b.difficulty && `Difficulty: ${b.difficulty}.`,
@@ -278,19 +331,13 @@ aiRouter.post('/ai/generate', requireAuth, keepContext(upload.array('files', 10)
     `Use only these question types: ${types.map((t) => `${t} (${TYPE_NAMES[t] || t})`).join(', ')}. Mix them if more than one.`,
     text && `Base the questions strictly on this source material:\n"""\n${text}\n"""`,
     images.length ? 'Base the questions on the attached image(s): read any text, diagrams, charts or worksheet content in them.' : '',
-    QUESTION_SCHEMA,
-    'Respond with JSON: {"title":"short quiz title","subject":"one of Mathematics, English, Science, Social Studies, History, Geography, Computers, World Languages, Arts, Physics, Chemistry, Biology, Other","grade":"grade if known","questions":[...]}',
-  ].filter(Boolean).join('\n\n');
-
-  const out = await chatJson({ purpose: 'generate', system: SYSTEM, prompt, images });
-  let list = (Array.isArray(out) ? out : out.questions || []).map(fromAI).filter(valid);
-  // keep only the requested types when the model strays (mcq may become msq)
-  const wanted = list.filter((q) => types.includes(q.type) || (q.type === 'msq' && types.includes('mcq')));
-  if (wanted.length) list = wanted;
+    `${schemaFor(types)}\n${ILLUSTRATION_SCHEMA}`,
+  ];
+  const { out, list, stray, topUp } = await draftQuestions({ count, types, rules, images });
   if (!list.length) return res.status(502).json({ error: 'The AI did not return any usable questions. Try again.' });
   const illustrated = b.images === 'false' ? 0 : await attachImages(list, { subject: out.subject, topic, req });
   const done = (quizId) => log.info('ai.generate', {
-    quiz: quizId, added: list.length, illustrated, topic: topic.slice(0, 200) || undefined,
+    quiz: quizId, asked: count, added: list.length, stray, topUp, illustrated, topic: topic.slice(0, 200) || undefined,
     files: (req.files || []).map((f) => f.originalname.slice(0, 120)), url: b.url || undefined,
   }, req);
 

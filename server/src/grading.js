@@ -69,8 +69,11 @@ const normTyped = (s, cs) => {
 // fill with extra.match 'contains' ("copy a phrase from the text as evidence"): the answer must hold the key phrase as
 // whole words and may add at most max(6, 2 x phrase length) words around it, so pasting the whole passage does not
 // count. Apostrophes are ignored ("doesnt" = "doesn't") and a word of 5+ letters may have one typo ("erly" = "early").
-const words = (s) => s.replace(/'/g, '').replace(/[.!?,;:…"()]/g, ' ').split(/\s+/).filter(Boolean);
+// currency signs do not count either: "for 15" = "for £15", as not every keyboard has them
+const words = (s) => s.replace(/'/g, '').replace(/[.!?,;:…"()£$€¥₫]/g, ' ').split(/\s+/).filter(Boolean);
 const extraWords = (k) => Math.max(6, 2 * k);
+// sentences of the original text (case kept): a stop followed by a capital letter or a new line; "8 a.m. to 6 p.m." stays whole
+const sentencesOf = (text) => String(text).split(/(?<=[.!?…])["'”’)\]]*\s+(?=["'“‘(\[]?[\p{Lu}\d])|\n+/u).filter((s) => s.trim());
 
 /** Is the edit distance between a and b at most 1 (one letter added, removed or changed)? */
 function oneEdit(a, b) {
@@ -85,9 +88,9 @@ function oneEdit(a, b) {
 }
 const sameWord = (got, key) => got === key || (key.length >= 5 && got.length >= 4 && oneEdit(got, key));
 
-export function containsPhrase(got, key) {
+export function containsPhrase(got, key, maxWords = 0) {
   const g = words(got); const k = words(key);
-  if (!k.length || g.length > k.length + extraWords(k.length)) return false;
+  if (!k.length || g.length > Math.max(maxWords, k.length + extraWords(k.length))) return false;
   for (let i = 0; i + k.length <= g.length; i++) if (k.every((w, j) => sameWord(g[i + j], w))) return true;
   return false;
 }
@@ -113,12 +116,18 @@ export function copiedFrom(got, text) {
 /**
  * "contains" grading. Extra words around the key phrase count only when the whole answer is copied from the
  * question's reading text: "Lucy doesn't like getting up early" holds the key phrase but is wrong. Without a reading
- * text extra words are accepted. A wrong result may still be overturned by the AI (extra.aiGrade).
+ * text extra words are accepted. One sentence copied from the text counts even when it is longer than the usual
+ * limit ("The market is open every day from 8 a.m. to 6 p.m." for "open every day"). A wrong result may still be
+ * overturned by the AI (extra.aiGrade).
  */
 function containsCorrect(q, got, acc, cs) {
-  if (!acc.some((a) => containsPhrase(got, a))) return false;
   const passage = String(q.extra?.passage || '');
-  return !passage.trim() || acc.some((a) => samePhrase(got, a)) || copiedFrom(got, normTyped(passage, cs));
+  if (!passage.trim()) return acc.some((a) => containsPhrase(got, a));
+  if (acc.some((a) => samePhrase(got, a))) return true;
+  if (!copiedFrom(got, normTyped(passage, cs))) return false;
+  if (acc.some((a) => containsPhrase(got, a))) return true;
+  // longer than the usual limit: fine while it stays inside one sentence of the text
+  return acc.some((a) => containsPhrase(got, a, Infinity)) && sentencesOf(passage).some((s) => copiedFrom(got, normTyped(s, cs)));
 }
 
 const result = (hit, total, wrong = 0) => {
