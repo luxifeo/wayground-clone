@@ -4,6 +4,7 @@ server/uploads/
 database/Data/
 .temp/
 .env
+.env.api
 server/.env
 *.log
 database/App/

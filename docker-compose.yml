@@ -1,0 +1,19 @@
+# Settings and secrets come from .env (gitignored): DATABASE_URL, JWT_SECRET, LLM_*...
+services:
+  app:
+    build: .
+    image: wayground-clone
+    container_name: wayground-clone
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      PORT: "4000"
+    ports:
+      - "${APP_PORT:-4001}:4000"
+    volumes:
+      - ./server/uploads:/app/server/uploads
+      - ./logs:/app/logs
+    extra_hosts:
+      # reach an LLM running on the Docker host: http://host.docker.internal:<port>/v1
+      - "host.docker.internal:host-gateway"
